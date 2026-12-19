@@ -1,0 +1,8 @@
+[
+  {"id": "0025", "n": "barbell bench press", "bp": "chest", "eq": "barbell", "tg": "pectorals", "mg": "front delts", "sm": ["front delts", "triceps", "upper chest"], "cat": "strength"},
+  {"id": "0032", "n": "barbell deadlift", "bp": "upper legs", "eq": "barbell", "tg": "glutes", "mg": "hamstrings", "sm": ["hamstrings", "lower back", "glutes"], "cat": "strength"},
+  {"id": "0652", "n": "pull-up", "bp": "back", "eq": "body weight", "tg": "lats", "mg": "biceps", "sm": ["biceps", "wrists", "latissimus dorsi"], "cat": "calisthenics"},
+  {"id": "0464", "n": "front plank", "bp": "waist", "eq": "body weight", "tg": "abs", "sm": ["obliques", "shoulders"], "cat": "isometric"},
+  {"id": "1161", "n": "treadmill run", "bp": "cardio", "eq": "stationary bike", "tg": "cardiovascular system", "sm": ["quadriceps", "calves"], "cat": "cardio"},
+  {"id": "0294", "n": "dumbbell lateral raise", "bp": "shoulders", "eq": "dumbbell", "tg": "side delts", "sm": ["traps", "serratus anterior", "mystery muscle"], "cat": "strength"}
+]

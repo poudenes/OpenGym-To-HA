@@ -1,0 +1,85 @@
+{
+  "_comment": "Made-up test data. Never put real user data or tokens in fixtures.",
+  "unit": "kg",
+  "weekStart": 1,
+  "lang": "en",
+  "body": "female",
+  "measureUnit": null,
+  "speedUnit": "kmh",
+  "scheduleMode": "rotation",
+  "routines": [
+    {"id": "r-push", "name": "Push day", "emoji": "💪", "folder": null, "ex": [
+      {"id": "0025", "sets": 3, "reps": 8, "weight": 60, "mode": "reps", "restSec": 90},
+      {"id": "0294", "sets": 3, "reps": 12, "weight": 8, "mode": "reps", "restSec": 60, "sg": "a"},
+      {"id": "0464", "sets": 3, "reps": 0, "weight": 0, "mode": "time", "restSec": 60, "sg": "a"}
+    ]},
+    {"id": "r-pull", "name": "Pull day", "emoji": "🏋️", "folder": null, "ex": [
+      {"id": "0032", "sets": 3, "reps": 5, "weight": 100, "mode": "reps", "restSec": 120},
+      {"id": "0652", "sets": 3, "reps": 8, "weight": 0, "mode": "reps", "restSec": 90},
+      {"id": "cx-sled", "sets": 2, "reps": 10, "weight": 40, "mode": "reps", "restSec": 90}
+    ]},
+    {"id": "r-old", "name": "Old programme", "folder": "Archive", "ex": [{"id": "1161", "sets": 1}]}
+  ],
+  "rotation": {"id": "rot-1", "label": "PPR", "sequence": ["r-push", "r-pull", "rest"], "at": 1},
+  "queue": {"ids": [], "since": 1797600000000, "startsOn": "2026-12-01", "label": "PPR", "rotationId": "rot-1"},
+  "week": {},
+  "dayPlan": {},
+  "customEx": [{"id": "cx-sled", "n": "Sled push", "bp": "upper legs", "custom": true}],
+  "exAliases": {"0652": ["Chin-up bar pull-up", "Pull up"]},
+  "exShownName": {"0025": "Bench press"},
+  "workouts": [
+    {
+      "id": "w-1", "d": "2026-12-01", "start": 1796112000000.5, "end": 1796115600000.25,
+      "name": "Push day", "routineId": "r-push", "routineIds": ["r-push"], "note": "Felt strong",
+      "bw": 80, "vol": 2152, "prs": ["0025"], "tz": "Europe/Amsterdam", "_ts": 1796115700000,
+      "hr": {"avg": 118, "max": 162, "src": "watch", "n": 40},
+      "entries": [
+        {"id": "0025", "rid": "r-push", "note": "Pause reps", "topW": 60, "sets": [
+          {"w": 40, "r": 10, "done": true, "phase": "warmup"},
+          {"w": 60, "r": 8, "done": true, "rpe": 8},
+          {"w": 60, "r": 8, "done": true, "rir": 1},
+          {"w": 60, "r": 6, "done": true, "failure": true},
+          {"w": 60, "r": 8, "done": false}
+        ]},
+        {"id": "0294", "rid": "r-push", "sets": [
+          {"w": 10, "r": 10, "done": true, "drops": [{"w": 8, "r": 6}, {"w": 6, "r": 6}]},
+          {"w": 8, "r": 12, "done": true, "warmup": true}
+        ]},
+        {"id": "0464", "rid": "r-push", "sets": [
+          {"sec": 45, "done": true},
+          {"sec": 60, "done": true}
+        ]}
+      ]
+    },
+    {
+      "id": "w-2", "d": "2026-12-03", "start": 1796284800000, "end": 1796288400000,
+      "name": "Pull day", "routineId": "r-pull", "vol": 2740, "prs": [], "tz": "Europe/Amsterdam",
+      "entries": [
+        {"id": "0032", "rid": "r-pull", "sets": [{"w": 100, "r": 5, "done": true}, {"w": 110, "r": 5, "done": true}]},
+        {"id": "0652", "rid": "r-pull", "sets": [{"w": 0, "r": 8, "done": true}]},
+        {"id": "cx-sled", "rid": "r-pull", "sets": [{"w": 40, "r": 10, "done": true}]},
+        {"id": "9999", "sets": [{"w": 20, "r": 10, "done": true}]}
+      ]
+    },
+    {
+      "id": "w-3", "d": "2026-12-04", "start": 1796371200000, "end": 1796373000000,
+      "name": "Cardio", "vol": 0, "tz": "Europe/Amsterdam",
+      "entries": [
+        {"id": "1161", "sets": [{"min": 20, "km": 3.5, "done": true}, {"min": 15, "speed": 10, "done": true}]},
+        {"id": "0032", "sets": [{"w": 100, "r": 5, "done": false}]}
+      ]
+    },
+    {"id": "w-broken", "name": "No start time", "entries": []}
+  ],
+  "bodyweight": [
+    {"d": "2026-12-01", "w": 80.4, "t": 1796100000000, "ins": [
+      {"id": "i1", "at": 1796100000000, "w": 80.4, "t": 1796100000000, "src": "scale"},
+      {"id": "i2", "at": 1796130000000, "w": 80.9, "t": 1796130000000, "src": "manual"}
+    ]},
+    {"d": "2026-12-03", "w": 80.1, "t": 1796270000000}
+  ],
+  "measurements": [
+    {"d": "2026-12-01", "t": 1796100000000, "bodyFat": 18.5, "waist": 84, "neck": null, "bpSys": 121, "bpDia": 79, "pulse": 58, "other": []},
+    {"d": "2026-12-03", "t": 1796270000000, "bodyFat": 18.2, "waist": null, "wristLeft": 17, "other": []}
+  ]
+}
