@@ -1,0 +1,76 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Verbind je openGym-server",
+        "description": "Vul het adres van je eigen openGym-server in en een API-token. Maak de token aan in openGym onder **Settings → API tokens** en zet minstens **view** voor: {scopes}. *notes* is optioneel.",
+        "data": {
+          "url": "Server-URL",
+          "token": "API-token",
+          "verify_ssl": "SSL-certificaat controleren"
+        },
+        "data_description": {
+          "url": "Bijvoorbeeld {example_url}. Neem het subpad mee als openGym onder een BASE_PATH draait.",
+          "token": "Begint met ogt_. Hij wordt alleen in Home Assistant bewaard."
+        }
+      },
+      "history": {
+        "title": "Je trainingshistorie importeren",
+        "description": "Verbonden met **{name}**: openGym meldt **{count} workouts**.\n\nDe volledige historie wordt één keer opgehaald en in Home Assistant bewaard. Daarna controleert de integratie alleen een klein revisienummer en haalt alles opnieuw op als er iets veranderd is.\n\nMet lange-termijnstatistieken aan worden workouts, volume, trainingstijd, sets en lichaamsgewicht ook met hun oorspronkelijke datum in de statistieken van Home Assistant gezet.",
+        "data": {
+          "unit_system": "Eenheden",
+          "scan_interval": "Controleer op wijzigingen elke",
+          "statistics": "Lange-termijnstatistieken maken van de volledige historie"
+        }
+      },
+      "reauth_confirm": {
+        "title": "openGym-token geweigerd",
+        "description": "{url} accepteert de opgeslagen token niet meer, of de token mist een verplichte scope. Maak een nieuwe token met minstens **view** voor: {scopes}.",
+        "data": {
+          "token": "API-token"
+        }
+      },
+      "reconfigure": {
+        "title": "openGym-server wijzigen",
+        "description": "Wijzig het adres van je openGym-server. De opgeslagen token wordt op het nieuwe adres gecontroleerd.",
+        "data": {
+          "url": "Server-URL",
+          "verify_ssl": "SSL-certificaat controleren"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "openGym weigert deze token.",
+      "cannot_connect": "Kan de openGym-server niet bereiken. Controleer de URL en of Home Assistant erbij kan.",
+      "missing_scopes": "De token kan dit niet lezen: {missing}. Pas de token aan in openGym (Settings → API tokens) en zet deze op view.",
+      "not_opengym": "De server antwoordt, maar niet zoals openGym. Controleer de URL (en het subpad).",
+      "invalid_url": "Vul een volledig webadres in dat begint met http of https."
+    },
+    "abort": {
+      "already_configured": "Deze openGym-gebruiker is al ingesteld.",
+      "reauth_successful": "Token bijgewerkt.",
+      "reconfigure_successful": "Serveradres bijgewerkt.",
+      "wrong_account": "Deze token hoort bij een andere openGym-gebruiker."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opties voor openGym to HA",
+        "data": {
+          "unit_system": "Eenheden",
+          "scan_interval": "Controleer op wijzigingen elke",
+          "statistics": "Lange-termijnstatistieken maken van de volledige historie"
+        }
+      }
+    }
+  },
+  "selector": {
+    "unit_system": {
+      "options": {
+        "metric": "Metrisch (kg, km, cm)",
+        "imperial": "Imperiaal (lb, mi, in)"
+      }
+    }
+  }
+}

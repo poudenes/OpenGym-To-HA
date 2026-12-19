@@ -1,0 +1,76 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect your openGym server",
+        "description": "Enter the address of your self-hosted openGym server and a scoped API token. Create the token in openGym under **Settings → API tokens** and set at least **view** for: {scopes}. *notes* is optional.",
+        "data": {
+          "url": "Server URL",
+          "token": "API token",
+          "verify_ssl": "Verify the SSL certificate"
+        },
+        "data_description": {
+          "url": "For example {example_url}. Include the sub path if openGym runs under a BASE_PATH.",
+          "token": "Starts with ogt_. It is only stored in Home Assistant."
+        }
+      },
+      "history": {
+        "title": "Import your training history",
+        "description": "Connected to **{name}**: openGym reports **{count} workouts**.\n\nThe full history is downloaded once and stored in Home Assistant. After that the integration only checks a small revision number and downloads again when something changed.\n\nWith long-term statistics enabled, workouts, volume, training time, sets and body weight are also written to Home Assistant's statistics with their original dates.",
+        "data": {
+          "unit_system": "Units",
+          "scan_interval": "Check for changes every",
+          "statistics": "Create long-term statistics from the full history"
+        }
+      },
+      "reauth_confirm": {
+        "title": "openGym token rejected",
+        "description": "{url} no longer accepts the stored token, or it lost a required scope. Create a new token with at least **view** for: {scopes}.",
+        "data": {
+          "token": "API token"
+        }
+      },
+      "reconfigure": {
+        "title": "Change the openGym server",
+        "description": "Change the address of your openGym server. The stored token is checked against the new address.",
+        "data": {
+          "url": "Server URL",
+          "verify_ssl": "Verify the SSL certificate"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "openGym rejected this token.",
+      "cannot_connect": "Could not reach the openGym server. Check the URL and that Home Assistant can reach it.",
+      "missing_scopes": "The token cannot read: {missing}. Edit the token in openGym (Settings → API tokens) and set these to view.",
+      "not_opengym": "The server answered, but not like openGym. Check the URL (and the sub path).",
+      "invalid_url": "Enter a full web address that starts with http or https."
+    },
+    "abort": {
+      "already_configured": "This openGym user is already set up.",
+      "reauth_successful": "Token updated.",
+      "reconfigure_successful": "Server address updated.",
+      "wrong_account": "This token belongs to a different openGym user."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "openGym to HA options",
+        "data": {
+          "unit_system": "Units",
+          "scan_interval": "Check for changes every",
+          "statistics": "Create long-term statistics from the full history"
+        }
+      }
+    }
+  },
+  "selector": {
+    "unit_system": {
+      "options": {
+        "metric": "Metric (kg, km, cm)",
+        "imperial": "Imperial (lb, mi, in)"
+      }
+    }
+  }
+}

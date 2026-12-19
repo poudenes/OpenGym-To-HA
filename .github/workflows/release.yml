@@ -1,0 +1,22 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Attach a zip of the integration to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd custom_components/opengym_to_ha
+          zip -r ../../opengym_to_ha.zip .
+          cd ../..
+          gh release upload "${{ github.event.release.tag_name }}" opengym_to_ha.zip --clobber
