@@ -6,7 +6,7 @@ from typing import Final
 
 DOMAIN: Final = "opengym_to_ha"
 NAME: Final = "openGym"
-VERSION: Final = "0.2.0"
+VERSION: Final = "0.3.0"
 
 API_TIMEOUT: Final = 30  # seconds
 LIBRARY_TIMEOUT: Final = 60  # the exercise bundle is about 1.2 MB
@@ -38,6 +38,8 @@ READ_LEVELS: Final = frozenset({"view", "apply"})
 LIBRARY_REFRESH_HOURS: Final = 24
 
 STORAGE_VERSION: Final = 1
+
+EVENT_WORKOUT_ADDED: Final = f"{DOMAIN}_workout_added"
 
 FRONTEND_URL_BASE: Final = f"/{DOMAIN}"
 FRONTEND_CARDS_FILE: Final = "opengym-cards.js"
