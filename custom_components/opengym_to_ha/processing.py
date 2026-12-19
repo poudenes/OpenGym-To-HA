@@ -425,6 +425,59 @@ def _planned_for(state: Mapping[str, Any], day: date) -> tuple[str | None, str |
     return None, None
 
 
+def _workout_routine_ids(workout: Mapping[str, Any]) -> list[str]:
+    ids = workout.get("routineIds")
+    if isinstance(ids, list):
+        return [str(i) for i in ids]
+    return [str(workout["routineId"])] if workout.get("routineId") else []
+
+
+def _name_matches(workout_name: Any, routine_name: str | None) -> bool:
+    """openGym names a combined session "A + B"; a part counts as that routine."""
+    if not routine_name:
+        return False
+    name = str(workout_name or "")
+    return (
+        name == routine_name
+        or name.startswith(f"{routine_name} + ")
+        or name.endswith(f" + {routine_name}")
+        or f" + {routine_name} + " in name
+    )
+
+
+def queue_done(state: Mapping[str, Any]) -> list[str]:
+    """Queue entries openGym counts as done, so "next" skips them (mirrors openGym's own queue check).
+
+    An entry is done when a workout of that routine started after the queue was set (``since``) or,
+    unless the queue is ``strict``, a workout of it with the same name was logged on or after ``startsOn``.
+    """
+    queue = state.get("queue")
+    if not isinstance(queue, Mapping) or not isinstance(queue.get("ids"), list):
+        return []
+    since = _num(queue.get("since")) or 0
+    strict = queue.get("strict") is True
+    if strict and not since > 0:
+        return []
+    starts_on = queue.get("startsOn") if isinstance(queue.get("startsOn"), str) else None
+    if starts_on is None and since > 0:
+        starts_on = datetime.fromtimestamp(since / 1000).date().isoformat()
+    if starts_on is None:
+        return []
+    names = {str(r.get("id")): r.get("name") for r in state.get("routines") or [] if isinstance(r, Mapping)}
+    workouts = [w for w in state.get("workouts") or [] if isinstance(w, Mapping)]
+    done = []
+    for rid in (str(i) for i in queue["ids"]):
+        for w in workouts:
+            if rid not in _workout_routine_ids(w):
+                continue
+            if (since > 0 and (_num(w.get("start")) or 0) >= since) or (
+                not strict and str(w.get("d") or "") >= starts_on and _name_matches(w.get("name"), names.get(rid))
+            ):
+                done.append(rid)
+                break
+    return done
+
+
 def plan_next(state: Mapping[str, Any], routines: Mapping[str, Mapping[str, Any]], today: date, last_routine_id: str | None) -> dict[str, Any]:
     """The next workout, in openGym's own order: dayPlan[today], queue, rotation, week[weekday], then Hevy's fallback.
 
@@ -444,7 +497,8 @@ def plan_next(state: Mapping[str, Any], routines: Mapping[str, Mapping[str, Any]
     }
 
     day_plan = _lookup(state.get("dayPlan"), today.isoformat())
-    queue = [str(q) for q in ((state.get("queue") or {}).get("ids") or []) if q] if isinstance(state.get("queue"), Mapping) else []
+    done = set(state.get("queue_done") or [])
+    queue = [str(q) for q in ((state.get("queue") or {}).get("ids") or []) if q and str(q) not in done] if isinstance(state.get("queue"), Mapping) else []
     week_today = _lookup(state.get("week"), _js_weekday(today))
 
     if day_plan:
