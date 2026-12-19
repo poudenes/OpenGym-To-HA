@@ -72,5 +72,55 @@
         "imperial": "Imperiaal (lb, mi, in)"
       }
     }
+  },
+  "services": {
+    "get_workout_history": {
+      "name": "Workoutgeschiedenis ophalen",
+      "description": "Geeft je workouts van de afgelopen dagen met alle oefeningen en sets, in de eenheden die voor de integratie zijn ingesteld.",
+      "fields": {
+        "config_entry_id": {
+          "name": "openGym-account",
+          "description": "Het account om te lezen. Mag leeg blijven als er maar één is ingesteld."
+        },
+        "days": {
+          "name": "Dagen",
+          "description": "Hoeveel dagen geschiedenis je terugkrijgt."
+        }
+      }
+    },
+    "get_exercise_catalog": {
+      "name": "Oefeningencatalogus ophalen",
+      "description": "Geeft de oefeningen die je in openGym gebruikt (inclusief je eigen oefeningen) met spiergroepen, materiaal en soort.",
+      "fields": {
+        "config_entry_id": {
+          "name": "openGym-account",
+          "description": "Het account om te lezen. Mag leeg blijven als er maar één is ingesteld."
+        }
+      }
+    },
+    "get_routines": {
+      "name": "Routines ophalen",
+      "description": "Geeft je openGym-routines met hun oefeningen, en welke routine de volgende is.",
+      "fields": {
+        "config_entry_id": {
+          "name": "openGym-account",
+          "description": "Het account om te lezen. Mag leeg blijven als er maar één is ingesteld."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_found": {
+      "message": "Er is geen openGym to HA-account met ID {entry_id} gevonden."
+    },
+    "entry_not_loaded": {
+      "message": "Het openGym-account {title} is niet geladen."
+    },
+    "no_entries": {
+      "message": "Er is geen openGym-account ingesteld."
+    },
+    "entry_required": {
+      "message": "Er is meer dan één openGym-account ingesteld; kies er een met config_entry_id."
+    }
   }
 }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -21,3 +22,11 @@ STATE = {"unit": "kg", "weekStart": 1, "workouts": [{"id": "w1"}, {"id": "w2"}, 
 
 def fixture_text(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+def full_state() -> dict:
+    return json.loads(fixture_text("state.json"))
+
+
+def library_records() -> list[dict]:
+    return json.loads(fixture_text("library.json"))

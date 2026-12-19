@@ -8,6 +8,7 @@ are never downloaded or stored.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import re
 from typing import Any
 
@@ -45,3 +46,12 @@ def parse_exercise_bundle(js: str) -> list[dict[str, Any]]:
             record["sm"] = []
         records[str(record["id"])] = record
     return list(records.values())
+
+
+SNAPSHOT_FILE = Path(__file__).parent / "exercise_library.json"
+
+
+def load_snapshot() -> list[dict[str, Any]]:
+    """Bundled fallback (blocking file read: run it in an executor)."""
+    data = json.loads(SNAPSHOT_FILE.read_text(encoding="utf-8"))
+    return [r for r in data.get("records", []) if isinstance(r, dict) and r.get("id")]

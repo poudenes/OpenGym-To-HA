@@ -6,7 +6,7 @@
 [![Validate](https://github.com/poudenes/OpenGym-To-HA/actions/workflows/validate.yml/badge.svg)](https://github.com/poudenes/OpenGym-To-HA/actions/workflows/validate.yml)
 
 > [!WARNING]
-> **This integration is under active development.** Version 0.2.0 contains the skeleton and the data normalisation: you can add your openGym server and the token is checked, but there are **no sensors or cards yet**. Follow the [milestones](#roadmap) below; version 1.0.0 will be the first complete release.
+> **This integration is under active development.** Version 0.3.0 has all sensors, the calendar, statistics and actions, but **no dashboard cards yet**. Entity ids and attributes can still change before 1.0.0. Follow the [milestones](#roadmap) below; version 1.0.0 will be the first complete release.
 
 Your self-hosted [openGym](https://opengym.ch) training history in Home Assistant, plus six dashboard cards, in one install. It is the sister project of [Hevy to HA](https://github.com/poudenes/Hevy-To-HA): the same sensors, attributes and cards, but for openGym. Both can run side by side in one Home Assistant.
 
@@ -49,7 +49,32 @@ Copy `custom_components/opengym_to_ha` to `<config>/custom_components/opengym_to
 
 ## Entities
 
-*Coming in milestone 3.* The entities will mirror Hevy to HA with the prefix `sensor.opengym_` instead of `sensor.hevy_`, so the cards can use the same attributes.
+The entities mirror [Hevy to HA](https://github.com/poudenes/Hevy-To-HA) with the prefix `opengym_` instead of `hevy_`, with the same attributes. Every entity also has an `opengym_entry` attribute (the config entry id), so cards can keep several accounts apart.
+
+| Entity | State | Notable attributes |
+| --- | --- | --- |
+| `sensor.opengym_workout_count` | Number of workouts | `first_workout_date` |
+| `sensor.opengym_last_workout_date` | When the last workout started | `workout_dates`, `workout_summaries`, `first_workout_date` |
+| `sensor.opengym_last_workout_summary` | Title of the last workout | exercises with sets, duration, volume, `heart_rate_avg`, `heart_rate_max` |
+| `sensor.opengym_last_workout_heart_rate` | Average heart rate of the last workout | `max` |
+| `sensor.opengym_weekly_workout_count` | Workouts in the last 7 days | |
+| `sensor.opengym_current_streak` | Days in a row (one rest day allowed) | |
+| `sensor.opengym_muscle_group_summary` | Muscles of the last workout | `muscle_load`, `muscle_load_exercises`, `muscles_due`, `days_since_last` |
+| `sensor.opengym_weekly_muscle_volume` | Volume in the last 7 days | per muscle group and exercise |
+| `sensor.opengym_weekly_distance` | Distance in the last 7 days | per exercise |
+| `sensor.opengym_next_workout` | Next routine from your openGym schedule | `source` (dayPlan, queue, rotation, week or fallback), `is_rest_day`, `days_until_next_workout`, `rotation_position`, `exercises_preview` |
+| `sensor.opengym_days_until_next_workout` | 0 on a training day | `is_rest_day`, `source` |
+| `sensor.opengym_last_body_measurement` | Date of the last body entry | `history` |
+| `sensor.opengym_<exercise>` | Best set of the last session | `personal_record_weight`, `estimated_1rm`, `pr_dates`, `muscle_group`, `equipment`, … |
+| `sensor.opengym_body_weight`, `sensor.opengym_body_fat`, `sensor.opengym_waist`, … | One sensor per body field you ever logged, including blood pressure and resting pulse | `previous_value`, `change`, `history` |
+| `binary_sensor.opengym_worked_out_today` / `_this_week` | | |
+| `calendar.opengym_workouts` | Every workout with its exercises | |
+| `button.opengym_resync_history` | Forgets the cache and downloads everything again | |
+| `sensor.opengym_last_sync` (diagnostic) | Last check | `revision`, `exercise_library`, `unknown_exercise_ids` |
+
+### Event
+
+`opengym_to_ha_workout_added` fires when a sync finds a new workout, with `id`, `title`, `date`, `start_time`, `volume`, `volume_unit`, `duration_minutes` and `config_entry_id`. Handy for automations, for example a notification after training.
 
 ## Several accounts
 
@@ -57,11 +82,17 @@ Add the integration once per openGym user. Each user gets its own config entry, 
 
 ## Long-term statistics
 
-*Coming in milestone 3:* workouts, volume, duration, sets and body weight as statistics (`opengym_to_ha:workouts`, …), with their original dates.
+When enabled, workouts, volume, training time, sets and body weight are written as long-term statistics with their original dates: `opengym_to_ha:workouts`, `opengym_to_ha:volume`, `opengym_to_ha:duration`, `opengym_to_ha:sets` and `opengym_to_ha:body_weight`. A second account gets a suffix. Use them in a *Statistics graph* card for any period.
 
 ## Actions
 
-*Coming in milestone 3:* read-only actions `opengym_to_ha.get_workout_history`, `opengym_to_ha.get_exercise_catalog` and `opengym_to_ha.get_routines`.
+All actions are read-only and answer from the local cache. With more than one account, pass `config_entry_id`.
+
+| Action | Returns |
+| --- | --- |
+| `opengym_to_ha.get_workout_history` | Workouts of the last `days` (default 30) with exercises and sets |
+| `opengym_to_ha.get_exercise_catalog` | The exercises you use, with muscle groups, equipment and type |
+| `opengym_to_ha.get_routines` | Your routines and which one is next |
 
 ## Cards
 
@@ -75,7 +106,7 @@ Add the integration once per openGym user. Each user gets its own config entry, 
 
 1. **Skeleton** ✅ manifest, HACS, CI, config flow with token and scope check, API client.
 2. **Normalisation** ✅ openGym state → internal model, muscle mapping, set rules, schedule, with unit tests.
-3. **Entities:** coordinator with revision polling, sensors, binary sensors, calendar, button, statistics, actions, event, diagnostics.
+3. **Entities** ✅ coordinator with revision polling, sensors, binary sensors, calendar, button, statistics, actions, event, diagnostics.
 4. **Cards:** the six cards and the demo page.
 5. **Release 1.0.0:** README with screenshots, translations (English and Dutch).
 
@@ -85,6 +116,7 @@ Add the integration once per openGym user. Each user gets its own config entry, 
 
 - **Sets:** only completed sets (`done`) count. Warm-ups (`phase: "warmup"` or `warmup: true`) are not working sets; failure sets and dropsets are. Every drop of a dropset becomes its own set, like in Hevy. Cardio sets with minutes and a speed get a distance (minutes × speed, in your openGym speed unit).
 - **Muscles:** openGym's muscle names are translated to Hevy's 17 muscle groups (table `OPENGYM_MUSCLE_MAP` in `const.py`). Custom exercises use their body part. Unknown names count as *other* and are logged once at debug level.
+- **Exercise library:** read from openGym's web app and cached; checked once a day for a new version. If it cannot be read, a bundled snapshot of the [exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset) metadata (MIT) is used.
 - **Next workout:** taken from your openGym schedule in this order: the day plan for today, the queue, the rotation, the weekly plan, and only then the routine after your last workout.
 - **Imported Hevy data** has no set types, so old warm-ups from a Hevy import count as working sets.
 

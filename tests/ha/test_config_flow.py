@@ -116,7 +116,7 @@ async def test_setup_and_unload(hass: HomeAssistant, mock_api) -> None:
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.runtime_data.user["name"] == "Tester"
+    assert entry.runtime_data.account["name"] == "Tester"
     assert entry.data["statistics_suffix"] == ""
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.NOT_LOADED

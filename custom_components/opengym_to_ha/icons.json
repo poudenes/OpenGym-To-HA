@@ -1,0 +1,13 @@
+{
+  "services": {
+    "get_workout_history": {
+      "service": "mdi:history"
+    },
+    "get_exercise_catalog": {
+      "service": "mdi:format-list-bulleted"
+    },
+    "get_routines": {
+      "service": "mdi:clipboard-list-outline"
+    }
+  }
+}

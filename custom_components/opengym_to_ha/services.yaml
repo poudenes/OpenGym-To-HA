@@ -1,0 +1,28 @@
+get_workout_history:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: opengym_to_ha
+    days:
+      default: 30
+      selector:
+        number:
+          min: 1
+          max: 3650
+          mode: box
+          unit_of_measurement: days
+
+get_exercise_catalog:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: opengym_to_ha
+
+get_routines:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: opengym_to_ha

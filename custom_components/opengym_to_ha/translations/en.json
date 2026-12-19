@@ -72,5 +72,55 @@
         "imperial": "Imperial (lb, mi, in)"
       }
     }
+  },
+  "services": {
+    "get_workout_history": {
+      "name": "Get workout history",
+      "description": "Returns your workouts of the last days with every exercise and set, in the units configured for the integration.",
+      "fields": {
+        "config_entry_id": {
+          "name": "openGym account",
+          "description": "The account to read. Can be left out when only one is set up."
+        },
+        "days": {
+          "name": "Days",
+          "description": "How many days of history to return."
+        }
+      }
+    },
+    "get_exercise_catalog": {
+      "name": "Get exercise catalog",
+      "description": "Returns the exercises you used in openGym (including your own exercises) with their muscle groups, equipment and type.",
+      "fields": {
+        "config_entry_id": {
+          "name": "openGym account",
+          "description": "The account to read. Can be left out when only one is set up."
+        }
+      }
+    },
+    "get_routines": {
+      "name": "Get routines",
+      "description": "Returns your openGym routines with their exercises, and which routine is next.",
+      "fields": {
+        "config_entry_id": {
+          "name": "openGym account",
+          "description": "The account to read. Can be left out when only one is set up."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_found": {
+      "message": "No openGym to HA account with ID {entry_id} was found."
+    },
+    "entry_not_loaded": {
+      "message": "The openGym account {title} is not loaded."
+    },
+    "no_entries": {
+      "message": "No openGym account is set up."
+    },
+    "entry_required": {
+      "message": "More than one openGym account is set up; choose one with config_entry_id."
+    }
   }
 }
