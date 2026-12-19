@@ -10,7 +10,7 @@
           "verify_ssl": "SSL-certificaat controleren"
         },
         "data_description": {
-          "url": "Bijvoorbeeld https://opengym.example.com. Neem het subpad mee als openGym onder een BASE_PATH draait.",
+          "url": "Bijvoorbeeld {example_url}. Neem het subpad mee als openGym onder een BASE_PATH draait.",
           "token": "Begint met ogt_. Hij wordt alleen in Home Assistant bewaard."
         }
       },
@@ -44,7 +44,7 @@
       "cannot_connect": "Kan de openGym-server niet bereiken. Controleer de URL en of Home Assistant erbij kan.",
       "missing_scopes": "De token kan dit niet lezen: {missing}. Pas de token aan in openGym (Settings → API tokens) en zet deze op view.",
       "not_opengym": "De server antwoordt, maar niet zoals openGym. Controleer de URL (en het subpad).",
-      "invalid_url": "Vul een URL in die begint met http:// of https://."
+      "invalid_url": "Vul een volledig webadres in dat begint met http of https."
     },
     "abort": {
       "already_configured": "Deze openGym-gebruiker is al ingesteld.",

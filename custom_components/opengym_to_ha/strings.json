@@ -10,7 +10,7 @@
           "verify_ssl": "Verify the SSL certificate"
         },
         "data_description": {
-          "url": "For example https://opengym.example.com. Include the sub path if openGym runs under a BASE_PATH.",
+          "url": "For example {example_url}. Include the sub path if openGym runs under a BASE_PATH.",
           "token": "Starts with ogt_. It is only stored in Home Assistant."
         }
       },
@@ -44,7 +44,7 @@
       "cannot_connect": "Could not reach the openGym server. Check the URL and that Home Assistant can reach it.",
       "missing_scopes": "The token cannot read: {missing}. Edit the token in openGym (Settings → API tokens) and set these to view.",
       "not_opengym": "The server answered, but not like openGym. Check the URL (and the sub path).",
-      "invalid_url": "Enter a URL that starts with http:// or https://."
+      "invalid_url": "Enter a full web address that starts with http or https."
     },
     "abort": {
       "already_configured": "This openGym user is already set up.",

@@ -98,6 +98,7 @@ class OpenGymToHaConfigFlow(ConfigFlow, domain=DOMAIN):
         return {
             "missing": ", ".join(self._missing) or "-",
             "scopes": ", ".join(REQUIRED_SCOPES),
+            "example_url": "https://opengym.example.com",
         }
 
     @property
