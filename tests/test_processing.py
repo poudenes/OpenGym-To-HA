@@ -347,3 +347,39 @@ def test_profile_week_start_sunday() -> None:
     assert profile({"weekStart": 0, "body": "male"})["first_day"] == "sunday"
     assert profile({"weekStart": 1})["first_day"] == "monday"
     assert profile({})["body"] == "male"
+
+
+def test_routine_icon_name_is_not_an_emoji() -> None:
+    from custom_components.opengym_to_ha.processing import _emoji
+
+    assert _emoji("💪") == "💪"
+    assert _emoji("figureStrength") is None
+    assert _emoji(None) is None
+
+
+def test_queue_skips_routines_done_since_it_started() -> None:
+    """openGym moves on to the next queue entry once a routine of the queue was trained (seen on a real server)."""
+    from custom_components.opengym_to_ha.processing import plan_next, queue_done
+
+    state = {
+        "queue": {"ids": ["up", "low"], "startsOn": "2026-12-19", "since": 1797684768939, "rotationId": "rot"},
+        "rotation": {"id": "rot", "at": 0, "sequence": ["up", "low", "rest"]},
+        "scheduleMode": "rotation",
+        "routines": [{"id": "up", "name": "Upper body"}, {"id": "low", "name": "Lower body"}],
+        "workouts": [
+            {"d": "2026-12-19", "start": 1797651272242, "routineIds": ["up"], "name": "Upper body"},
+            {"d": "2026-12-18", "start": 1797563498000, "routineId": None, "name": "Lower body"},
+        ],
+    }
+    assert queue_done(state) == ["up"]
+    routines = {"up": {"id": "up"}, "low": {"id": "low"}}
+    plan = plan_next({**state, "queue_done": queue_done(state)}, routines, date(2026, 12, 19), "up")
+    assert plan["routine_id"] == "low"
+    assert plan["source"] == "queue"
+
+    # A strict queue only counts workouts started after it was set.
+    strict = {**state, "queue": {**state["queue"], "strict": True}}
+    assert queue_done(strict) == []
+    # "A + B" sessions count for both routines.
+    combo = {**state, "workouts": [{"d": "2026-12-19", "routineIds": ["up", "low"], "name": "Upper body + Lower body"}]}
+    assert queue_done(combo) == ["up", "low"]

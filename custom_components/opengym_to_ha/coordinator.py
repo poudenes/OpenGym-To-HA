@@ -32,6 +32,7 @@ from .processing import (
     compute,
     normalize_state,
     parse_dt,
+    queue_done,
     sort_workouts,
     workout_duration_minutes,
     workout_volume_kg,
@@ -156,6 +157,7 @@ class OpenGymCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         old_ids = {w["id"] for w in self.workouts}
         model = normalize_state(state, self.library_records)
         model["schedule"] = {k: state.get(k) for k in SCHEDULE_KEYS}
+        model["schedule"]["queue_done"] = queue_done(state)
         self._db.update(model=model, rev=data.get("rev", rev.get("rev")), wid=data.get("wid", rev.get("wid")))
         self._db["full_sync"] = self._db["last_sync"]
         self.history_changed = True
