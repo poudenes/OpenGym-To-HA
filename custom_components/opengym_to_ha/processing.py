@@ -246,6 +246,14 @@ def superset_index(routines: Iterable[Mapping[str, Any]]) -> dict[tuple[str, str
     return index
 
 
+def _emoji(value: Any) -> str | None:
+    """openGym's routine "emoji" can also be an icon name such as "figureStrength": keep real emoji only."""
+    text = str(value or "").strip()
+    if not text or any(c.isascii() and c.isalnum() for c in text):
+        return None
+    return text
+
+
 def normalize_routine(raw: Mapping[str, Any], names: Mapping[str, str]) -> dict[str, Any] | None:
     rid = raw.get("id")
     if not rid:
@@ -254,7 +262,7 @@ def normalize_routine(raw: Mapping[str, Any], names: Mapping[str, str]) -> dict[
     return {
         "id": str(rid),
         "title": raw.get("name") or "Untitled",
-        "emoji": raw.get("emoji") or None,
+        "emoji": _emoji(raw.get("emoji")),
         "folder_id": folder,
         "archived": isinstance(folder, str) and folder.strip().lower() in ARCHIVE_FOLDERS,
         "exercises": [

@@ -109,6 +109,8 @@ The cards are registered automatically. Add them through **Add card** (search fo
 
 ### Muscle recovery
 
+<img src="docs/cards/opengym-muscle-recovery-card.png" width="380" alt="Muscle recovery card">
+
 A readiness ring that shows how many muscle groups are ready to train, a **Train next** row of suggestions, and every muscle group sorted by recovery status (overdue > 5 days, train soon 4–5, ready 2–3, almost recovered 1, recovering 0).
 
 ```yaml
@@ -121,6 +123,8 @@ hide_muscles: [forearms]
 ```
 
 ### Weekly volume
+
+<img src="docs/cards/opengym-weekly-volume-card.png" width="380" alt="Weekly volume card">
 
 Total volume for the rolling 7-day window, stat tiles and ranked bars per muscle group. Tap a muscle group to see which exercises it came from.
 
@@ -136,6 +140,8 @@ max_items: 0            # 0 = all
 
 ### Personal records
 
+<img src="docs/cards/opengym-personal-records-card.png" width="380" alt="Personal records card">
+
 Every PR from your exercise sensors, grouped by muscle group or equipment, with filter chips, an estimated 1RM (Epley) and when you last trained it. With several accounts, set `account_entity` to any sensor of that person.
 
 ```yaml
@@ -150,6 +156,8 @@ highlight_days: 7
 
 ### Activity
 
+<img src="docs/cards/opengym-activity-card.png" width="380" alt="Activity card">
+
 Day streak, weekly goal ring, stat tiles, a strip of this week and a heatmap coloured by training volume. The week starts on the day you set in openGym, unless you set `first_day`.
 
 ```yaml
@@ -162,6 +170,8 @@ show_heatmap: true
 ```
 
 ### Last workout
+
+<img src="docs/cards/opengym-last-workout-card.png" width="380" alt="Last workout card">
 
 Your last workout with volume and duration compared with the previous session of the same routine, stat tiles, the average and maximum heart rate when openGym recorded it, every exercise with set bars and PR badges, and an **Up next** footer with the next routine from your openGym schedule (and when it is planned).
 
@@ -176,6 +186,8 @@ show_next: true
 ```
 
 ### Muscle map
+
+<img src="docs/cards/opengym-muscle-map-card.png" width="380" alt="Muscle map card">
 
 A body, front and back, with every muscle coloured by its working sets in the last 7 or 30 days. Tap a muscle for its sets and exercises. The body follows the body type set in openGym, unless you set `body`.
 

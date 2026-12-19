@@ -347,3 +347,11 @@ def test_profile_week_start_sunday() -> None:
     assert profile({"weekStart": 0, "body": "male"})["first_day"] == "sunday"
     assert profile({"weekStart": 1})["first_day"] == "monday"
     assert profile({})["body"] == "male"
+
+
+def test_routine_icon_name_is_not_an_emoji() -> None:
+    from custom_components.opengym_to_ha.processing import _emoji
+
+    assert _emoji("💪") == "💪"
+    assert _emoji("figureStrength") is None
+    assert _emoji(None) is None
