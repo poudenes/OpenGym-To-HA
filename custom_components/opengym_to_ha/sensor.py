@@ -63,7 +63,7 @@ SENSORS: tuple[OpenGymSensorDescription, ...] = (
         icon="mdi:calendar-clock",
         device_class=SensorDeviceClass.TIMESTAMP,
         value=lambda d: _ts(d.get("last_workout_date")),
-        attrs=_last_attrs,
+        attrs=lambda d: {**_last_attrs(d), "first_day": (d.get("profile") or {}).get("first_day", "monday")},
         unrecorded=frozenset({"workout_dates", "workout_summaries"}),
     ),
     OpenGymSensorDescription(
@@ -94,7 +94,7 @@ SENSORS: tuple[OpenGymSensorDescription, ...] = (
         name="Muscle group summary",
         icon="mdi:arm-flex",
         value=lambda d: ", ".join((d.get("muscle_groups") or {}).get("last_workout_primary_groups") or []) or "No data",
-        attrs=lambda d: d.get("muscle_groups") or {},
+        attrs=lambda d: {**(d.get("muscle_groups") or {}), "body": (d.get("profile") or {}).get("body", "male")},
         unrecorded=frozenset({"muscle_load", "muscle_load_exercises"}),
     ),
     OpenGymSensorDescription(

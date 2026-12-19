@@ -6,7 +6,7 @@
 [![Validate](https://github.com/poudenes/OpenGym-To-HA/actions/workflows/validate.yml/badge.svg)](https://github.com/poudenes/OpenGym-To-HA/actions/workflows/validate.yml)
 
 > [!WARNING]
-> **This integration is under active development.** Version 0.3.0 has all sensors, the calendar, statistics and actions, but **no dashboard cards yet**. Entity ids and attributes can still change before 1.0.0. Follow the [milestones](#roadmap) below; version 1.0.0 will be the first complete release.
+> **This integration is under active development.** Version 0.4.0 has all sensors, the calendar, statistics, actions and the six dashboard cards. Screenshots and translations follow in 1.0.0. Entity ids and attributes can still change before 1.0.0. Follow the [milestones](#roadmap) below; version 1.0.0 will be the first complete release.
 
 Your self-hosted [openGym](https://opengym.ch) training history in Home Assistant, plus six dashboard cards, in one install. It is the sister project of [Hevy to HA](https://github.com/poudenes/Hevy-To-HA): the same sensors, attributes and cards, but for openGym. Both can run side by side in one Home Assistant.
 
@@ -96,18 +96,114 @@ All actions are read-only and answer from the local cache. With more than one ac
 
 ## Cards
 
-*Coming in milestone 4:* six cards (muscle recovery, weekly volume, personal records, activity, last workout and muscle map), identical to the Hevy to HA cards, with openGym's lime accent.
+The cards are registered automatically. Add them through **Add card** (search for "openGym") or in YAML. They are the [Hevy to HA](https://github.com/poudenes/Hevy-To-HA) cards with openGym's lime accent, minus the live workout card (openGym has its own app for training).
+
+| Card | Type | Data source |
+| --- | --- | --- |
+| **Muscle recovery** | `custom:opengym-muscle-recovery-card` | `sensor.opengym_muscle_group_summary` |
+| **Weekly volume** | `custom:opengym-weekly-volume-card` | `sensor.opengym_weekly_muscle_volume` |
+| **Personal records** | `custom:opengym-personal-records-card` | every `sensor.opengym_*` exercise sensor with a PR |
+| **Activity** | `custom:opengym-activity-card` | streak, workout counts, worked-out-today and the full workout history |
+| **Last workout** | `custom:opengym-last-workout-card` | `sensor.opengym_last_workout_summary` (+ history and next workout) |
+| **Muscle map** | `custom:opengym-muscle-map-card` | `sensor.opengym_muscle_group_summary` |
+
+### Muscle recovery
+
+A readiness ring that shows how many muscle groups are ready to train, a **Train next** row of suggestions, and every muscle group sorted by recovery status (overdue > 5 days, train soon 4–5, ready 2–3, almost recovered 1, recovering 0).
+
+```yaml
+type: custom:opengym-muscle-recovery-card
+entity: sensor.opengym_muscle_group_summary
+layout: list            # list | grid
+show_summary: true
+show_suggestions: true
+hide_muscles: [forearms]
+```
+
+### Weekly volume
+
+Total volume for the rolling 7-day window, stat tiles and ranked bars per muscle group. Tap a muscle group to see which exercises it came from.
+
+```yaml
+type: custom:opengym-weekly-volume-card
+entity: sensor.opengym_weekly_muscle_volume
+unit: kg                # kg | lbs (label only; the integration does the conversion)
+show_stats: true
+show_share: true
+expandable: true
+max_items: 0            # 0 = all
+```
+
+### Personal records
+
+Every PR from your exercise sensors, grouped by muscle group or equipment, with filter chips, an estimated 1RM (Epley) and when you last trained it. With several accounts, set `account_entity` to any sensor of that person.
+
+```yaml
+type: custom:opengym-personal-records-card
+group_by: muscle        # muscle | equipment | none
+sort: name              # name | weight | 1rm | recent
+show_filter: true
+show_1rm: true
+show_last_date: true
+highlight_days: 7
+```
+
+### Activity
+
+Day streak, weekly goal ring, stat tiles, a strip of this week and a heatmap coloured by training volume. The week starts on the day you set in openGym, unless you set `first_day`.
+
+```yaml
+type: custom:opengym-activity-card
+weekly_goal: 4          # 0 = hide the goal ring
+weeks: 16               # heatmap width, 4–104
+first_day: ""           # empty = as in openGym; or monday | sunday
+show_week: true
+show_heatmap: true
+```
+
+### Last workout
+
+Your last workout with volume and duration compared with the previous session of the same routine, stat tiles, the average and maximum heart rate when openGym recorded it, every exercise with set bars and PR badges, and an **Up next** footer with the next routine from your openGym schedule (and when it is planned).
+
+```yaml
+type: custom:opengym-last-workout-card
+entity: sensor.opengym_last_workout_summary
+show_compare: true
+show_heart_rate: true
+show_exercises: true
+show_sets: true
+show_next: true
+```
+
+### Muscle map
+
+A body, front and back, with every muscle coloured by its working sets in the last 7 or 30 days. Tap a muscle for its sets and exercises. The body follows the body type set in openGym, unless you set `body`.
+
+```yaml
+type: custom:opengym-muscle-map-card
+entity: sensor.opengym_muscle_group_summary
+body: ""            # empty = as in openGym; or male | female
+view: both          # front | back | both
+period: 7d          # 7d | 30d
+target_sets: 0      # sets for the darkest colour; 0 = your most trained muscle
+show_legend: true
+show_details: true
+```
 
 ## Options for every card
 
-*Coming in milestone 4:* `title`, `show_header` and `accent_color`.
+| Option | Default | Description |
+| --- | --- | --- |
+| `title` | card name | Header title |
+| `show_header` | `true` | Show or hide the header |
+| `accent_color` | openGym lime (`#a3e635` dark, `#84cc16` light) | Any CSS colour, e.g. `"#4ECDC4"` for the Hevy teal or `var(--primary-color)` |
 
 ## Roadmap
 
 1. **Skeleton** ✅ manifest, HACS, CI, config flow with token and scope check, API client.
 2. **Normalisation** ✅ openGym state → internal model, muscle mapping, set rules, schedule, with unit tests.
 3. **Entities** ✅ coordinator with revision polling, sensors, binary sensors, calendar, button, statistics, actions, event, diagnostics.
-4. **Cards:** the six cards and the demo page.
+4. **Cards** ✅ the six cards and the demo page.
 5. **Release 1.0.0:** README with screenshots, translations (English and Dutch).
 
 ## Development
@@ -123,7 +219,8 @@ All actions are read-only and answer from the local cache. With more than one ac
 
 - Integration: [`custom_components/opengym_to_ha`](custom_components/opengym_to_ha). The parsing and normalisation code ([`library.py`](custom_components/opengym_to_ha/library.py), [`processing.py`](custom_components/opengym_to_ha/processing.py)) has no Home Assistant imports, so it can be tested on its own.
 - Tests: `pytest tests` (the Home Assistant tests need `pytest-homeassistant-custom-component`). Test data is made up; never commit real user data or tokens.
-- CI runs HACS validation, hassfest, the full test suite and a check that the version numbers match.
+- Cards: one plain JavaScript file with no build step, [`frontend/opengym-cards.js`](custom_components/opengym_to_ha/frontend/opengym-cards.js). Run `python3 -m http.server 8799` in the repo and open `http://localhost:8799/demo/index.html` to preview all six cards with made-up data (`?lang=en`, `?light=1`, `?only=last,act`, `?w=420` help with screenshots).
+- CI runs HACS validation, hassfest, the full test suite, a syntax check of the cards and a check that the version numbers match.
 
 ## Credits
 

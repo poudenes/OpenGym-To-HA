@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "Cards demo",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8799"],
+      "port": 8799,
+      "url": "http://localhost:8799/demo/index.html?lang=en"
+    }
+  ]
+}

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>openGym Cards demo</title>
+<style>
+  :root { --primary-text-color: #F8F9FA; --secondary-text-color: #ADB5BD; --card-background-color: #1c1f23; color-scheme: dark; }
+  body { margin: 0; padding: 24px 16px; background: #111315; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--primary-text-color); }
+  body.light { --primary-text-color: #1f2328; --secondary-text-color: #5c6670; --card-background-color: #fff; background: #f1f3f5; color-scheme: light; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; max-width: 1240px; margin: 0 auto; }
+  .bar { max-width: 1240px; margin: 0 auto 16px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .bar button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid #444; background: transparent; color: inherit; cursor: pointer; }
+  ha-card { display: block; background: var(--card-background-color); border-radius: 16px; border: 1px solid color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
+  ha-icon { display: inline-block; width: var(--mdc-icon-size, 24px); height: var(--mdc-icon-size, 24px); }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button onclick="toggleTheme()">Toggle light/dark</button>
+  <button onclick="setLayout()">Toggle recovery layout</button>
+  <button onclick="setPeriod()">Toggle muscle map period</button>
+</div>
+<div class="grid">
+  <opengym-muscle-recovery-card id="rec"></opengym-muscle-recovery-card>
+  <opengym-weekly-volume-card id="vol"></opengym-weekly-volume-card>
+  <opengym-personal-records-card id="prs"></opengym-personal-records-card>
+  <opengym-activity-card id="act"></opengym-activity-card>
+  <opengym-last-workout-card id="last"></opengym-last-workout-card>
+  <opengym-muscle-map-card id="map"></opengym-muscle-map-card>
+  <opengym-muscle-map-card id="mapf"></opengym-muscle-map-card>
+</div>
+<script>
+  // Minimal ha-icon stub using MDI paths for the demo only.
+  const P = {
+    "mdi:arm-flex": "M7,20.5C5,20.5 3,19 3,16.5C3,14 5,12 7,12C9,12 11,13 13,13C16,13 17,10 17,8C17,6 18,5 20,5C21,5 22,6 21,7L20,10C19,13 18,17 14,19C12,20 9.5,20.5 7,20.5Z",
+    "mdi:chart-bar": "M22,21H2V3H4V19H6V10H10V19H12V6H16V19H18V14H22V21Z",
+    "mdi:trophy": "M18 2C17.1 2 16 3 16 4H8C8 3 6.9 2 6 2H2V11C2 12 3 13 4 13H6.2C6.6 15 7.9 16.7 11 17V19.08C8 19.54 8 22 8 22H16C16 22 16 19.54 13 19.08V17C16.1 16.7 17.4 15 17.8 13H20C21 13 22 12 22 11V2H18M6 11H4V4H6V11M20 11H18V4H20V11Z",
+    "mdi:fire": "M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10 4.87 12.3 5 14.47C5.06 14.97 5.12 15.47 5.29 15.97C5.43 16.57 5.7 17.17 6 17.7C7.08 19.43 8.95 20.67 10.96 20.92C13.1 21.19 15.39 20.8 17.03 19.32C18.86 17.66 19.5 15 18.56 12.72L18.43 12.46C18.22 12 17.66 11.2 17.66 11.2Z",
+    "mdi:chevron-down": "M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z",
+    "mdi:chevron-right": "M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z",
+    "mdi:check-bold": "M9,20.42L2.79,14.21L5.62,11.38L9,14.77L18.88,4.88L21.71,7.71L9,20.42Z",
+    "mdi:dumbbell": "M20.57,14.86L22,13.43L20.57,12L17,15.57L8.43,7L12,3.43L10.57,2L9.14,3.43L7.71,2L5.57,4.14L4.14,2.71L2.71,4.14L4.14,5.57L2,7.71L3.43,9.14L2,10.57L3.43,12L7,8.43L15.57,17L12,20.57L13.43,22L14.86,20.57L16.29,22L18.43,19.86L19.86,21.29L21.29,19.86L19.86,18.43L22,16.29L20.57,14.86Z",
+    "mdi:calendar-arrow-right": "M23 18L20 15V17H16V19H20V21L23 18M19 3H18V1H16V3H8V1H6V3H5C3.89 3 3 3.9 3 5V19C3 20.11 3.9 21 5 21H14V19H5V8H19V13H21V5C21 3.9 20.1 3 19 3Z",
+    "mdi:fire-off": "M19.31 18.9L3.39 3L2.11 4.27L7.08 9.24C6 10.73 5.44 12.62 5.59 14.47C5.65 14.97 5.71 15.47 5.88 15.97C6.02 16.57 6.29 17.17 6.59 17.7C7.67 19.43 9.54 20.67 11.55 20.92C13.69 21.19 15.97 20.8 17.62 19.32C17.76 19.18 17.9 19.04 18.03 18.89L19.73 20.59L21 19.32L19.31 18.9Z",
+    "mdi:play": "M8,5.14V19.14L19,12.14L8,5.14Z",
+    "mdi:plus": "M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z",
+    "mdi:check": "M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z",
+    "mdi:check-circle": "M12 2C6.5 2 2 6.5 2 12S6.5 22 12 22 22 17.5 22 12 17.5 2 12 2M10 17L5 12L6.41 10.59L10 14.17L17.59 6.58L19 8L10 17Z",
+    "mdi:flag-checkered": "M14.4,6H20V16H13L12.6,14H7V21H5V4H14L14.4,6M14,14H16V12H18V10H16V8H14V10L13,8V6H11V8H9V6H7V8H9V10H7V12H9V10H11V12H13V10L14,12V14M11,10V8H13V10H11M14,10H16V12H14V10Z",
+    "mdi:chevron-up": "M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z",
+    "mdi:close": "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z",
+    "mdi:flask-outline": "M5,19A1,1 0 0,0 6,20H18A1,1 0 0,0 19,19C19,18.79 18.93,18.59 18.82,18.43L13,8.35V4H11V8.35L5.18,18.43C5.07,18.59 5,18.79 5,19M6,22A3,3 0 0,1 3,19C3,18.4 3.18,17.84 3.5,17.37L9,7.81V6A1,1 0 0,1 8,5V4A2,2 0 0,1 10,2H14A2,2 0 0,1 16,4V5A1,1 0 0,1 15,6V7.81L20.5,17.37C20.82,17.84 21,18.4 21,19A3,3 0 0,1 18,22H6Z",
+  };
+  P["mdi:weight-lifter"] = P["mdi:dumbbell"];
+  P["mdi:human"] = "M12,2A2,2 0 0,1 14,4A2,2 0 0,1 12,6A2,2 0 0,1 10,4A2,2 0 0,1 12,2M10.5,7H13.5A2,2 0 0,1 15.5,9V14.5H14V22H10V14.5H8.5V9A2,2 0 0,1 10.5,7Z";
+  P["mdi:heart-pulse"] = "M7.5,4A5.5,5.5 0 0,0 2,9.5C2,10 2.09,10.5 2.22,11H6.3L7.57,7.63C7.87,6.83 9.05,6.75 9.43,7.63L11.5,13L12.09,11.58C12.22,11.25 12.57,11 13,11H21.78C21.91,10.5 22,10 22,9.5A5.5,5.5 0 0,0 16.5,4C14.64,4 13,4.93 12,6.34C11,4.93 9.36,4 7.5,4V4M3,12.5A1,1 0 0,0 2,13.5A1,1 0 0,0 3,14.5H5.44L11,20C12,20.9 12,20.9 13,20L18.56,14.5H21A1,1 0 0,0 22,13.5A1,1 0 0,0 21,12.5H13.4L12.47,14.8C12.07,15.81 10.92,15.67 10.55,14.83L8.5,9.5L7.54,11.83C7.39,12.21 7.05,12.5 6.6,12.5H3Z";
+  P["mdi:sleep"] = "M23,12H17V10L20.39,6H17V4H23V6L19.62,10H23V12M15,16H9V14L12.39,10H9V8H15V10L11.62,14H15V16M7,20H1V18L4.39,14H1V12H7V14L3.62,18H7V20Z";
+  P["mdi:refresh"] = "M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z";
+  customElements.define("ha-icon", class extends HTMLElement {
+    connectedCallback() {
+      const d = P[this.getAttribute("icon")] || "";
+      Object.assign(this.style, { display: "inline-flex", width: "var(--mdc-icon-size, 24px)", height: "var(--mdc-icon-size, 24px)" });
+      this.innerHTML = `<svg viewBox="0 0 24 24" width="100%" height="100%" fill="currentColor"><path d="${d}"/></svg>`;
+    }
+  });
+  // Stand-in for HA's ha-card (styled like the real one; page CSS does not reach inside the cards' shadow DOM).
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback() {
+      Object.assign(this.style, { display: "block", background: "var(--card-background-color)", borderRadius: "16px",
+        border: "1px solid color-mix(in srgb, var(--primary-text-color) 8%, transparent)" });
+    }
+  });
+</script>
+<script src="../custom_components/opengym_to_ha/frontend/opengym-cards.js"></script>
+<script>
+  const iso = (d) => new Date(Date.now() - d * 86400000).toISOString();
+  const pr = (id, name, group, equip, w, cur, last) => [`sensor.opengym_${id}`, { state: `${w} kg × 12`, last_updated: "x", attributes: {
+    friendly_name: `openGym ${name}`, muscle_group: group, equipment: equip, personal_record_weight: w, personal_record_reps: 12,
+    weight: cur, weight_unit: "kg", last_workout_date: iso(last), total_sets: 3 } }];
+  const states = Object.fromEntries([
+    ["sensor.opengym_muscle_group_summary", { state: "chest, shoulders, lats, biceps, triceps", last_updated: "x", attributes: {
+      friendly_name: "openGym Muscle group summary", last_workout_date: iso(2),
+      last_workout_primary_groups: ["chest", "shoulders", "lats", "biceps", "triceps"],
+      days_since_last: { abductors: 3, biceps: 2, calves: 3, chest: 2, forearms: 2, glutes: 3, hamstrings: 3, lats: 2, lower_back: 3, quadriceps: 3, shoulders: 2, traps: 6, triceps: 1, upper_back: 0, abdominals: 4 },
+      muscles_due: ["abductors", "calves", "glutes", "hamstrings", "lower_back", "quadriceps", "traps", "abdominals"],
+      muscle_load: {
+        "7d": { total_sets: 78, workouts: 4, sets: { chest: 18, lats: 12, shoulders: 12, triceps: 12, quadriceps: 12, hamstrings: 9,
+          glutes: 9, biceps: 8, upper_back: 6, calves: 6, abductors: 6, lower_back: 6, forearms: 3, abdominals: 2, cardio: 2 } },
+        "30d": { total_sets: 296, workouts: 15, sets: { chest: 66, lats: 46, shoulders: 48, triceps: 44, quadriceps: 48, hamstrings: 34,
+          glutes: 38, biceps: 30, upper_back: 24, calves: 24, abductors: 24, adductors: 6, lower_back: 22, forearms: 12, abdominals: 10, traps: 6, cardio: 8 } } },
+      muscle_load_exercises: {
+        "7d": {
+          chest: [{ exercise: "Chest Press (Machine)", sets: 6, role: "primary" }, { exercise: "Incline Bench Press (Dumbbell)", sets: 6, role: "primary" }, { exercise: "Butterfly (Pec Deck)", sets: 6, role: "primary" }],
+          triceps: [{ exercise: "Triceps Rope Pushdown", sets: 6, role: "primary" }, { exercise: "Chest Press (Machine)", sets: 6, role: "secondary" }, { exercise: "Incline Bench Press (Dumbbell)", sets: 6, role: "secondary" }],
+          lats: [{ exercise: "Lat Pulldown (Cable)", sets: 6, role: "primary" }, { exercise: "Seated Row (Cable)", sets: 6, role: "primary" }],
+        },
+        "30d": {} } } }],
+    ["sensor.opengym_weekly_muscle_volume", { state: "47929.0", last_updated: "x", attributes: {
+      friendly_name: "openGym Weekly muscle volume", period_start: iso(7), period_end: iso(0), total_sets: 78, total_workouts: 4,
+      muscle_groups: { abductors: 7560.0, biceps: 1940.5, calves: 6840.0, chest: 8265.5, glutes: 3600.0, hamstrings: 5580.0, lats: 4760.0, lower_back: 5400.0, quadriceps: 1152.0, shoulders: 648.0, triceps: 2183.0 },
+      exercise_breakdown: {
+        abductors: [{ exercise: "Hip Abduction (Machine)", sets: 6, volume: 7560.0 }],
+        biceps: [{ exercise: "Hammer Curl (Cable)", sets: 6, volume: 1940.5 }],
+        calves: [{ exercise: "Calf Extension (Machine)", sets: 6, volume: 6840.0 }],
+        chest: [{ exercise: "Chest Press (Machine)", sets: 6, volume: 3650.0 }, { exercise: "Incline Bench Press (Dumbbell)", sets: 6, volume: 1008.0 }, { exercise: "Butterfly (Pec Deck)", sets: 6, volume: 3607.5 }],
+        glutes: [{ exercise: "Deadlift (Barbell)", sets: 6, volume: 3600.0 }],
+        hamstrings: [{ exercise: "Seated Leg Curl (Machine)", sets: 6, volume: 5580.0 }],
+        lats: [{ exercise: "Lat Pulldown (Cable)", sets: 6, volume: 4760.0 }],
+        lower_back: [{ exercise: "Back Extension (Machine)", sets: 6, volume: 5400.0 }],
+        quadriceps: [{ exercise: "Reverse Lunge (Dumbbell)", sets: 6, volume: 1152.0 }],
+        shoulders: [{ exercise: "Lateral Raise (Dumbbell)", sets: 6, volume: 648.0 }],
+        triceps: [{ exercise: "Triceps Rope Pushdown", sets: 6, volume: 2183.0 }] } } }],
+    pr("chest_press_machine", "Chest Press (Machine)", "chest", "machine", 55, 50, 2),
+    pr("incline_bench_press_dumbbell", "Incline Bench Press (Dumbbell)", "chest", "dumbbell", 14, 14, 2),
+    pr("butterfly_pec_deck", "Butterfly (Pec Deck)", "chest", "machine", 52.5, 47.5, 2),
+    pr("lateral_raise_dumbbell", "Lateral Raise (Dumbbell)", "shoulders", "dumbbell", 9, 9, 2),
+    pr("lat_pulldown_cable", "Lat Pulldown (Cable)", "lats", "machine", 73.5, 63, 2),
+    pr("hammer_curl_cable", "Hammer Curl (Cable)", "biceps", "machine", 27.5, 26.5, 2),
+    pr("triceps_rope_pushdown", "Triceps Rope Pushdown", "triceps", "machine", 34, 29, 2),
+    pr("deadlift_barbell", "Deadlift (Barbell)", "glutes", "barbell", 50, 50, 3),
+    pr("reverse_lunge_dumbbell", "Reverse Lunge (Dumbbell)", "quadriceps", "dumbbell", 16, 16, 3),
+    pr("seated_leg_curl_machine", "Seated Leg Curl (Machine)", "hamstrings", "machine", 77.5, 77.5, 3),
+    pr("hip_abduction_machine", "Hip Abduction (Machine)", "abductors", "machine", 105, 105, 3),
+    pr("back_extension_machine", "Back Extension (Machine)", "lower_back", "machine", 75, 75, 3),
+    pr("calf_extension_machine", "Calf Extension (Machine)", "calves", "machine", 95, 95, 3),
+  ]);
+  const H = {
+    "2026-12-03": ["Upper body", 71.0, 9005.5, 7], "2026-12-02": ["Lower body", 66.4, 15066.0, 6],
+    "2026-11-30": ["Upper body", 72.4, 8791.5, 7], "2026-11-29": ["Lower body", 80.9, 15066.0, 6],
+    "2026-11-26": ["Upper body", 55.4, 8936.0, 7], "2026-11-25": ["Lower body", 69.0, 14868.0, 6],
+    "2026-11-23": ["Upper body", 73.8, 8835.5, 7], "2026-11-22": ["Lower body", 85.4, 14748.0, 6],
+    "2026-11-20": ["Upper body", 72.2, 8772.0, 7], "2026-11-19": ["Lower body", 66.9, 14718.0, 6],
+    "2026-11-17": ["Upper body", 68.4, 8802.0, 7], "2026-11-16": ["Lower body", 67.1, 14244.0, 6],
+    "2026-11-14": ["Upper body", 77.6, 8536.5, 7], "2026-11-09": ["Upper body", 64.3, 8560.5, 7],
+    "2026-11-08": ["Lower body", 72.0, 13974.0, 6], "2026-11-06": ["Upper body", 68.8, 8555.0, 7],
+  };
+  const ex = (name, ws, reps) => ({ name, best_set: `${Math.max(...ws).toFixed(1)} kg × ${reps[ws.indexOf(Math.max(...ws))]}`, total_reps: reps.reduce((a, b) => a + b, 0),
+    sets: ws.map((w, i) => ({ weight: w, weight_unit: "kg", reps: reps[i], type: "normal" })) });
+  Object.assign(states, {
+    "sensor.opengym_current_streak": { state: "0", last_updated: "x", attributes: { unit_of_measurement: "days" } },
+    "sensor.opengym_weekly_workout_count": { state: "4", last_updated: "x", attributes: {} },
+    "sensor.opengym_workout_count": { state: "99", last_updated: "x", attributes: {} },
+    "binary_sensor.opengym_worked_out_today": { state: "off", last_updated: "x", attributes: {} },
+    "sensor.opengym_last_workout_date": { state: "2026-12-03T03:10:02+00:00", last_updated: "x", attributes: { first_day: "monday",
+      workout_dates: Object.keys(H).sort(),
+      workout_summaries: Object.fromEntries(Object.entries(H).map(([d, [title, duration_minutes, total_volume, exercise_count]]) =>
+        [d, { title, duration_minutes, total_volume, total_volume_unit: "kg", exercise_count }])) } },
+    "sensor.opengym_last_workout_summary": { state: "Upper body", last_updated: "x", attributes: {
+      date: "2026-12-03T03:10:02+00:00", duration_minutes: 71.0, heart_rate_avg: 128, heart_rate_max: 164, total_volume: 9005.5, total_volume_unit: "kg", exercise_count: 7,
+      exercises: [
+        ex("Chest Press (Machine)", [55, 52.5, 50], [12, 12, 12]),
+        ex("Incline Bench Press (Dumbbell)", [14, 14, 14], [12, 12, 12]),
+        ex("Butterfly (Pec Deck)", [52.5, 52.5, 47.5], [12, 12, 12]),
+        ex("Lateral Raise (Dumbbell)", [9, 9, 9], [12, 12, 12]),
+        ex("Lat Pulldown (Cable)", [73.5, 73.5, 63], [12, 10, 12]),
+        ex("Hammer Curl (Cable)", [27.5, 27.5, 26.5], [12, 11, 12]),
+        { ...ex("Triceps Rope Pushdown", [31.5, 34, 29], [12, 12, 12]), best_set: "34.0 kg × 12" },
+      ] } },
+    "sensor.opengym_next_workout": { state: "Lower body", last_updated: "x", attributes: {
+      exercises_preview: ["Deadlift (Barbell)", "Reverse Lunge (Dumbbell)", "Seated Leg Curl (Machine)", "Hip Abduction (Machine)", "Back Extension (Machine)", "Calf Extension (Machine)"],
+      rotation_position: 2, rotation_total: 2, routine_emoji: "🦵", source: "rotation", is_rest_day: false, days_until_next_workout: 1 } },
+  });
+  const q = new URLSearchParams(location.search);
+  const LANG = q.get("lang") || "nl";
+  let hass = { states, locale: { language: LANG }, language: LANG, themes: { darkMode: true } };
+  if (q.get("light")) { document.body.classList.add("light"); hass.themes = { darkMode: false }; }
+  function toggleTheme() {
+    const light = document.body.classList.toggle("light");
+    hass = { ...hass, themes: { darkMode: !light } };
+    for (const id of Object.keys(cards)) document.getElementById(id).hass = hass;
+  }
+  const cards = { rec: {}, vol: {}, prs: {}, act: {}, last: {} };
+  cards.map = {}; cards.mapf = { body: "female", title: "Muscle map (female)" };
+  for (const [id, cfg] of Object.entries(cards)) { const el = document.getElementById(id); el.setConfig(cfg); el.hass = hass; }
+  let mapPeriod = "7d";
+  function setPeriod() {
+    mapPeriod = mapPeriod === "7d" ? "30d" : "7d";
+    for (const id of ["map", "mapf"]) { const el = document.getElementById(id); el.setConfig({ ...cards[id], period: mapPeriod }); }
+  }
+  window.setLayout = () => { const el = document.getElementById("rec"); cards.rec.layout = cards.rec.layout === "grid" ? "list" : "grid"; el.setConfig(cards.rec); };
+
+  // Screenshot helpers: ?light=1, ?only=<card id>[,<card id>], ?w=<px>, ?lang=en.
+  if (q.get("only")) {
+    document.querySelector(".bar").remove();
+    const keep = q.get("only").split(",");
+    document.querySelectorAll(".grid > *").forEach((el) => { if (!keep.includes(el.id)) el.remove(); });
+    document.body.style.padding = "16px";
+    const g = document.querySelector(".grid");
+    g.style.gridTemplateColumns = `repeat(${keep.length}, ${q.get("w") || 400}px)`;
+    g.style.margin = "0";
+  }
+  document.addEventListener("hass-more-info", (e) => console.log("more-info", e.detail.entityId));
+</script>
+</body>
+</html>
