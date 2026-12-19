@@ -9,7 +9,7 @@
  *   custom:opengym-muscle-map-card
  * Bundled with the openGym to HA integration: https://github.com/poudenes/OpenGym-To-HA
  */
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -1579,6 +1579,8 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
       body: "",  // empty = follow the body type set in openGym
       view: "both",
       period: "7d",
+      mode: "sets",       // sets | fatigue
+      show_modes: true,   // Sets / Fatigue switch in the card
       target_sets: 0,
       color: "",
       show_header: true,
@@ -1601,6 +1603,9 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
           { name: "view", selector: { select: { mode: "dropdown", options: [
             { value: "both", label: "Front and back" }, { value: "front", label: "Front" }, { value: "back", label: "Back" },
           ] } } },
+          { name: "mode", selector: { select: { mode: "dropdown", options: [
+            { value: "sets", label: "Sets" }, { value: "fatigue", label: "Fatigue (as in openGym)" },
+          ] } } },
           { name: "period", selector: { select: { mode: "dropdown", options: [
             { value: "7d", label: "Last 7 days" }, { value: "30d", label: "Last 30 days" },
           ] } } },
@@ -1610,11 +1615,13 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
           { name: "show_header", selector: { boolean: {} } },
           { name: "show_legend", selector: { boolean: {} } },
           { name: "show_details", selector: { boolean: {} } },
+          { name: "show_modes", selector: { boolean: {} } },
         ] },
         { name: "color", selector: { text: {} } },
       ],
       computeLabel: (s) => ({
-        entity: "Muscle group summary sensor", title: "Title", body: "Body", view: "View", period: "Period",
+        entity: "Muscle group summary sensor", title: "Title", body: "Body", view: "View", period: "Period (sets)", mode: "Show",
+        show_modes: "Show the Sets / Fatigue switch",
         target_sets: "Sets for the darkest colour (0 = most trained muscle)",
         show_header: "Show header", show_legend: "Show legend", show_details: "Show details",
         color: "Colour (CSS, optional)",
@@ -1624,7 +1631,26 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
 
   _signature() {
     const s = this._hass.states[this._config.entity];
-    return s ? s.last_updated + JSON.stringify(s.attributes.muscle_load || null) + (this._selected || "") + !!this._hass.themes?.darkMode : "missing";
+    return s ? s.last_updated + JSON.stringify(s.attributes.muscle_load || null) + JSON.stringify(s.attributes.muscle_fatigue || null) + (this._selected || "") + this._modeNow + !!this._hass.themes?.darkMode : "missing";
+  }
+
+  /** The mode picked in the card wins over the configured one until the dashboard reloads. */
+  get _modeNow() { return (this._mode || this._config.mode) === "fatigue" ? "fatigue" : "sets"; }
+
+  get _fatigue() { return this._hass.states[this._config.entity]?.attributes.muscle_fatigue || null; }
+
+  /** Fill for a fatigue value: green when ready, yellow while recovering, red when fatigued; stronger the higher it is. */
+  _fatigueFill(info) {
+    if (!info || !(info.fatigue >= 0.03)) return "var(--mm-idle)";
+    const col = info.status === "fatigued" ? "var(--hc-soon)" : info.status === "recovering" ? "var(--hc-recovering)" : "var(--hc-ready)";
+    const strength = Math.round(35 + Math.min(1, info.fatigue) * 65);
+    return `color-mix(in srgb, ${col} ${strength}%, var(--mm-idle))`;
+  }
+
+  _readyIn(info) {
+    const h = info?.ready_in_hours;
+    if (h == null) return "ready";
+    return h < 1 ? "ready within the hour" : h < 48 ? `ready in ~${Math.round(h)} h` : `ready in ~${Math.round(h / 24)} days`;
   }
 
   _data() {
@@ -1660,6 +1686,11 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
     const half = shapes.map(([g, d]) => {
       const path = tf(d);
       if (!g) return `<path class="base" d="${path}"/>`;
+      if (this._modeNow === "fatigue") {
+        const info = (this._fatigue || {})[g];
+        const pct = Math.round((info?.fatigue || 0) * 100);
+        return `<path class="m${sel === g ? " sel" : ""}${pct ? " on" : ""}" data-g="${g}" d="${path}" style="fill:${this._fatigueFill(info)}"><title>${esc(titleCase(g))}: ${pct}% fatigue · ${esc(this._readyIn(info))}</title></path>`;
+      }
       const v = sets[g] || 0;
       return `<path class="m${sel === g ? " sel" : ""}${v ? " on" : ""}" data-g="${g}" d="${path}" style="fill:${this._fill(this._level(v, max))}"><title>${esc(titleCase(g))}: ${this._num(v, 1)} sets</title></path>`;
     }).join("");
@@ -1679,10 +1710,67 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
       </figure>`;
   }
 
+  _modes() {
+    if (this._config.show_modes === false || !this._fatigue) return "";
+    const m = this._modeNow;
+    return `<div class="modes" role="tablist">
+      <button role="tab" class="${m === "sets" ? "act" : ""}" data-mode="sets" aria-selected="${m === "sets"}">Sets</button>
+      <button role="tab" class="${m === "fatigue" ? "act" : ""}" data-mode="fatigue" aria-selected="${m === "fatigue"}">Fatigue</button>
+    </div>`;
+  }
+
+  _bodyFatigue() {
+    const c = this._config;
+    const fat = this._fatigue;
+    const views = c.view === "front" ? ["front"] : c.view === "back" ? ["back"] : ["front", "back"];
+    const onMap = Object.entries(fat).filter(([g]) => MM_GROUPS_ON_MAP.has(g)).sort((a, b) => b[1].fatigue - a[1].fatigue);
+    const count = (st) => onMap.filter(([, i]) => i.status === st).length;
+    const subtitle = `Fatigue now · ${count("fatigued")} fatigued · ${count("recovering")} recovering`;
+    const legend = c.show_legend !== false ? `
+      <div class="legend zones">
+        <span class="z"><i style="background:${this._fatigueFill({ fatigue: 0.15, status: "ready" })}"></i>Ready</span>
+        <span class="z"><i style="background:${this._fatigueFill({ fatigue: 0.4, status: "recovering" })}"></i>Recovering</span>
+        <span class="z"><i style="background:${this._fatigueFill({ fatigue: 0.8, status: "fatigued" })}"></i>Fatigued</span>
+      </div>` : "";
+    let details = "";
+    if (c.show_details !== false) {
+      const g = this._selected;
+      if (!g) {
+        const top = onMap.filter(([, i]) => i.fatigue >= 0.03).slice(0, 5);
+        details = top.length ? `<div class="top">${top.map(([m, i], n) => `
+          <button class="chip rise" data-pick="${esc(m)}" style="--i:${n}">${esc(titleCase(m))} <b style="color:${this._fatigueFill({ ...i, fatigue: 1 })}">${Math.round(i.fatigue * 100)}%</b></button>`).join("")}
+          <span class="hint">Tap a muscle for details</span></div>` : `<div class="hint">Everything is recovered. Go train! 💪</div>`;
+      } else {
+        const info = fat[g] || { fatigue: 0, status: "ready" };
+        const pct = Math.round(info.fatigue * 100);
+        const ex = ((this._data()?.exercises) || {})[g] || [];
+        details = `
+          <div class="detail rise">
+            <div class="detail-h">
+              <span class="dot" style="--c:${this._fatigueFill({ ...info, fatigue: 1 })}"></span>
+              <b>${esc(titleCase(g))}</b>
+              <span class="detail-v" style="color:${this._fatigueFill({ ...info, fatigue: 1 })}">${pct}% · ${esc(info.status)}</span>
+              <button class="x" data-pick="" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button>
+            </div>
+            <div class="fbar"><span style="width:${pct}%;background:${this._fatigueFill({ ...info, fatigue: 1 })}"></span></div>
+            <div class="hint">${esc(this._readyIn(info))}${info.recovering_in_hours != null ? ` · recovering in ~${Math.round(info.recovering_in_hours)} h` : ""}</div>
+            ${ex.map((e) => `<div class="ex"><span>${esc(e.exercise)}${e.role === "secondary" ? ` <em>secondary</em>` : ""}</span><span>${this._num(e.sets)} sets</span></div>`).join("")}
+          </div>`;
+      }
+    }
+    return `
+      ${this._header("mdi:human", c.title, subtitle, `${count("ready")} ready`)}
+      ${this._modes()}
+      <div class="figs n${views.length}">${views.map((v) => this._figure(v, {}, 0)).join("")}</div>
+      ${legend}
+      ${details}`;
+  }
+
   _body() {
     const c = this._config;
     const d = this._data();
     if (!d) return this._header("mdi:human", c.title) + this._missing(c.entity);
+    if (this._modeNow === "fatigue" && this._fatigue) return this._bodyFatigue();
     const periodLabel = d.period === "30d" ? "Last 30 days" : "Last 7 days";
     if (!d.load) {
       return this._header("mdi:human", c.title, periodLabel) +
@@ -1707,6 +1795,7 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
 
     return `
       ${this._header("mdi:human", c.title, subtitle, badge)}
+      ${this._modes()}
       <div class="figs n${views.length}">${views.map((v) => this._figure(v, sets, max)).join("")}</div>
       ${legend}
       ${c.show_details !== false ? this._details(d, sets, mapped) : ""}
@@ -1747,6 +1836,12 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
     const root = this.shadowRoot;
     root.querySelectorAll("path.m").forEach((p) => p.addEventListener("click", () => this._pick(p.dataset.g)));
     root.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => this._pick(b.dataset.pick)));
+    root.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
+      this._mode = b.dataset.mode;
+      this._selected = null;
+      this._sig = null;
+      this._update(true);
+    }));
     root.querySelector(".head-icon")?.addEventListener("click", () => fireMoreInfo(this, this._config.entity));
   }
 
@@ -1788,6 +1883,14 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
       .other { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
       .other .chip { font-weight: 500; color: var(--hc-muted); }
       .head-icon { cursor: pointer; }
+      .modes { display: inline-flex; gap: 2px; padding: 3px; margin: -6px 0 10px; border-radius: 999px; background: var(--hc-track); }
+      .modes button { padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--hc-muted); }
+      .modes button.act { color: var(--hc-text); background: var(--hc-surface); box-shadow: inset 0 0 0 1px var(--hc-line); }
+      .legend.zones { justify-content: center; gap: 14px; }
+      .legend .z { display: inline-flex; align-items: center; gap: 6px; }
+      .legend .z i { width: 12px; height: 12px; border-radius: 4px; }
+      .fbar { height: 8px; border-radius: 999px; background: var(--hc-track); overflow: hidden; margin: 6px 0 6px; }
+      .fbar span { display: block; height: 100%; border-radius: inherit; }
     `;
   }
 }
@@ -1797,7 +1900,7 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
 const CARDS = [
   ["opengym-muscle-recovery-card", OpenGymMuscleRecoveryCard, "openGym Muscle Recovery", "Recovery status per muscle group with a readiness ring and 'train next' suggestions."],
   ["opengym-weekly-volume-card", OpenGymWeeklyVolumeCard, "openGym Weekly Volume", "Weekly training volume per muscle group, with expandable exercise breakdown."],
-  ["opengym-muscle-map-card", OpenGymMuscleMapCard, "openGym Muscle Map", "Front and back body map that colours each muscle darker the more sets it got."],
+  ["opengym-muscle-map-card", OpenGymMuscleMapCard, "openGym Muscle Map", "Front and back body map coloured by sets per muscle, or by fatigue the way openGym computes it."],
   ["opengym-personal-records-card", OpenGymPersonalRecordsCard, "openGym Personal Records", "All personal records grouped by muscle, with estimated 1RM and filter chips."],
   ["opengym-activity-card", OpenGymActivityCard, "openGym Activity", "Streak, weekly goal, this week's sessions and a training heatmap."],
   ["opengym-last-workout-card", OpenGymLastWorkoutCard, "openGym Last Workout", "Your last session with volume, duration, comparison, exercises and what's up next."],

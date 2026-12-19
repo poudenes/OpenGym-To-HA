@@ -1,0 +1,101 @@
+"""Muscle fatigue, checked against openGym's formula by hand."""
+
+from __future__ import annotations
+
+import pytest
+
+from custom_components.opengym_to_ha.fatigue import (
+    DAY_MS,
+    effort,
+    exercise_weights,
+    fatigue_by_group,
+    muscle_fatigue,
+    status,
+    workout_stimuli,
+)
+
+BENCH = {"id": "b1", "n": "bench press", "tg": "pectorals", "sm": ["triceps", "delts"], "bp": "chest"}
+T0 = 1_797_000_000_000
+
+
+def _workout(t: float, sets: list[dict], ex: str = "b1") -> dict:
+    return {"start": t, "d": "2026-12-01", "entries": [{"id": ex, "sets": sets}]}
+
+
+def test_exercise_weights() -> None:
+    assert exercise_weights(BENCH) == {"chest": 1.0, "triceps": 0.4, "front-delts": 0.4, "side-delts": 0.24, "rear-delts": 0.16}
+    assert exercise_weights({"bp": "upper arms"}) == {"biceps": 0.5, "triceps": 0.5}
+    assert exercise_weights(None) == {}
+
+
+@pytest.mark.parametrize(("rir", "expected"), [(None, 1.0), (0, 1.0), (3, 1.0), (4.5, 0.65), (6, 0.3), (9, 0.3)])
+def test_effort(rir, expected) -> None:
+    assert effort(rir) == pytest.approx(expected)
+
+
+def test_one_workout_decays_to_ready() -> None:
+    sets = [{"w": 60, "r": 8, "rpe": 9, "done": True}] * 3
+    events = workout_stimuli([_workout(T0, sets)], {"b1": BENCH})
+    # 3 sets × chest 1 = 3; acute:chronic (3+4)/(3/4+4); stimulus = 3/8 × that.
+    assert events[0]["s"]["chest"] == pytest.approx(3 / 8 * 7 / 4.75, abs=1e-4)
+
+    now = muscle_fatigue(events, T0)
+    assert now["chest"]["fatigue"] == pytest.approx(0.4245, abs=1e-3)
+    assert now["chest"]["status"] == "recovering"
+    assert now["chest"]["ready_in_hours"] == pytest.approx(28.3, abs=0.1)
+    assert now["chest"]["recovering_in_hours"] is None
+    assert now["quadriceps"] == {"fatigue": 0.0, "status": "ready", "ready_in_hours": None, "recovering_in_hours": None}
+
+    later = muscle_fatigue(events, T0 + 30 * 3_600_000)  # one chest half-life
+    assert later["chest"]["status"] == "ready"
+    # Older than 30 days: gone.
+    assert muscle_fatigue(events, T0 + 31 * DAY_MS)["chest"]["fatigue"] == 0.0
+
+
+def test_unlogged_effort_is_estimated_from_e1rm_and_warmups_count_less() -> None:
+    heavy = [{"w": 100, "r": 5, "done": True}]
+    light = [{"w": 50, "r": 5, "done": True}]  # far from the 1RM: high RIR → 0.3
+    warm = [{"w": 100, "r": 5, "done": True, "phase": "warmup"}]
+    e_heavy = workout_stimuli([_workout(T0, heavy)], {"b1": BENCH})[0]["s"]["chest"]
+    e_light = workout_stimuli([_workout(T0 - DAY_MS, heavy), _workout(T0, light)], {"b1": BENCH})[1]["s"]["chest"]
+    e_warm = workout_stimuli([_workout(T0, warm)], {"b1": BENCH})[0]["s"]["chest"]
+    assert e_heavy == pytest.approx(1 / 8 * 5 / 4.25, abs=1e-4)
+    assert e_light < e_heavy / 2
+    assert e_warm == pytest.approx(0.3 / 8 * 4.3 / 4.075, abs=1e-4)
+
+
+def test_cardio_counts_minutes() -> None:
+    bike = {"id": "c1", "tg": "quads", "cat": "cardio"}
+    events = workout_stimuli([_workout(T0, [{"min": 60, "speed": 25, "done": True}], "c1")], {"c1": bike})
+    assert events[0]["s"]["quadriceps"] == pytest.approx(2 / 8 * 6 / 4.5, abs=1e-4)
+
+
+def test_status_thresholds_and_groups() -> None:
+    assert [status(v) for v in (0.0, 0.249, 0.25, 0.5, 0.51)] == ["ready", "ready", "recovering", "recovering", "fatigued"]
+    slugs = {
+        "front-delts": {"fatigue": 0.6, "status": "fatigued"},
+        "rear-delts": {"fatigue": 0.2, "status": "ready"},
+        "gluteal": {"fatigue": 0.3, "status": "recovering"},
+        "hip-flexors": {"fatigue": 0.9, "status": "fatigued"},
+    }
+    groups = fatigue_by_group(slugs)
+    assert groups["shoulders"]["fatigue"] == 0.6
+    assert groups["abductors"] == groups["glutes"]
+    assert "hip-flexors" not in groups
+
+
+def test_library_muscle_fields_win() -> None:
+    """muscleWeights and primaries/secondaries from openGym's library take precedence (checked against openGym)."""
+    pulldown = {
+        "tg": "lats", "mg": "biceps", "sm": ["biceps", "rhomboids", "rear delts"],
+        "primaries": ["lats"], "secondaries": ["biceps", "rear-delts", "forearm", "trapezius", "triceps"],
+        "muscleWeights": {"lats": 1, "biceps": 0.4, "rear-delts": 0.4, "forearm": 0.4, "trapezius": 0.4, "triceps": 0},
+    }  # fmt: skip
+    assert exercise_weights(pulldown) == {"lats": 1, "biceps": 0.4, "rear-delts": 0.4, "forearm": 0.4, "trapezius": 0.4}
+    deadlift = {
+        "tg": "glutes", "mg": "hamstrings", "sm": ["hamstrings", "lower back"], "bp": "full body",
+        "primaries": ["gluteal", "hamstring", "lower-back"], "secondaries": ["quadriceps", "adductors", "calves", "abs", "obliques"],
+    }  # fmt: skip
+    assert exercise_weights(deadlift) == {
+        "gluteal": 1, "hamstring": 1, "lower-back": 1, "quadriceps": 0.4, "adductors": 0.4, "calves": 0.4, "abs": 0.4, "obliques": 0.4,
+    }  # fmt: skip

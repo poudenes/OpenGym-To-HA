@@ -17,7 +17,7 @@ _BUNDLE_RE = re.compile(r"""(?:\.?/)?(?:[A-Za-z0-9_.~-]+/)*assets/exercises-[A-Z
 # One record: {"id":"0032","n":"barbell deadlift",...}. Records hold one array ("sm") and no nested objects.
 _RECORD_RE = re.compile(r'\{"id":"\d{4}"[^{}]*?\}')
 
-KEEP_FIELDS = ("id", "n", "tg", "mg", "sm", "eq", "bp", "cat")
+KEEP_FIELDS = ("id", "n", "tg", "mg", "sm", "eq", "bp", "cat", "primaries", "secondaries", "muscleWeights")
 
 
 def find_exercise_bundle(index_html: str) -> str | None:
