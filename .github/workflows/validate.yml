@@ -33,6 +33,16 @@ jobs:
       - run: pip install pytest-homeassistant-custom-component
       - run: pytest -q
 
+  cards:
+    name: Cards syntax check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node --check custom_components/opengym_to_ha/frontend/opengym-cards.js
+
   versions:
     name: Version numbers match
     runs-on: ubuntu-latest

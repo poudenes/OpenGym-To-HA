@@ -98,6 +98,13 @@ async def test_heart_rate_sensor(hass: HomeAssistant, mock_full_api) -> None:
     assert hr.attributes["max"] == 162
 
 
+async def test_card_defaults_from_profile(hass: HomeAssistant, mock_full_api) -> None:
+    """The cards follow openGym's week start and body type unless the card config says otherwise."""
+    await _setup(hass)
+    assert _state(hass, "sensor.opengym_last_workout_date").attributes["first_day"] == "monday"
+    assert _state(hass, "sensor.opengym_muscle_group_summary").attributes["body"] == "female"
+
+
 async def test_unchanged_revision_skips_download(hass: HomeAssistant, mock_full_api) -> None:
     entry = await _setup(hass)
     assert mock_full_api["get_data"].await_count == 1

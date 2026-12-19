@@ -339,3 +339,11 @@ def test_plan_only_rest() -> None:
 def test_title_case() -> None:
     assert title_case("barbell bench press") == "Barbell Bench Press"
     assert title_case("EZ bar curl") == "EZ Bar Curl"
+
+
+def test_profile_week_start_sunday() -> None:
+    from custom_components.opengym_to_ha.processing import profile
+
+    assert profile({"weekStart": 0, "body": "male"})["first_day"] == "sunday"
+    assert profile({"weekStart": 1})["first_day"] == "monday"
+    assert profile({})["body"] == "male"
