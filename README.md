@@ -6,7 +6,7 @@
 [![Validate](https://github.com/poudenes/OpenGym-To-HA/actions/workflows/validate.yml/badge.svg)](https://github.com/poudenes/OpenGym-To-HA/actions/workflows/validate.yml)
 
 > [!WARNING]
-> **This integration is under active development.** Version 0.1.0 only contains the skeleton: you can add your openGym server and the token is checked, but there are **no sensors or cards yet**. Follow the [milestones](#roadmap) below; version 1.0.0 will be the first complete release.
+> **This integration is under active development.** Version 0.2.0 contains the skeleton and the data normalisation: you can add your openGym server and the token is checked, but there are **no sensors or cards yet**. Follow the [milestones](#roadmap) below; version 1.0.0 will be the first complete release.
 
 Your self-hosted [openGym](https://opengym.ch) training history in Home Assistant, plus six dashboard cards, in one install. It is the sister project of [Hevy to HA](https://github.com/poudenes/Hevy-To-HA): the same sensors, attributes and cards, but for openGym. Both can run side by side in one Home Assistant.
 
@@ -74,14 +74,22 @@ Add the integration once per openGym user. Each user gets its own config entry, 
 ## Roadmap
 
 1. **Skeleton** ✅ manifest, HACS, CI, config flow with token and scope check, API client.
-2. **Normalisation:** openGym state → internal model, muscle mapping, set rules, schedule, with unit tests.
+2. **Normalisation** ✅ openGym state → internal model, muscle mapping, set rules, schedule, with unit tests.
 3. **Entities:** coordinator with revision polling, sensors, binary sensors, calendar, button, statistics, actions, event, diagnostics.
 4. **Cards:** the six cards and the demo page.
 5. **Release 1.0.0:** README with screenshots, translations (English and Dutch).
 
 ## Development
 
-- Integration: [`custom_components/opengym_to_ha`](custom_components/opengym_to_ha). Parsing code such as [`library.py`](custom_components/opengym_to_ha/library.py) has no Home Assistant imports, so it can be tested on its own.
+### How openGym data is mapped
+
+- **Sets:** only completed sets (`done`) count. Warm-ups (`phase: "warmup"` or `warmup: true`) are not working sets; failure sets and dropsets are. Every drop of a dropset becomes its own set, like in Hevy. Cardio sets with minutes and a speed get a distance (minutes × speed, in your openGym speed unit).
+- **Muscles:** openGym's muscle names are translated to Hevy's 17 muscle groups (table `OPENGYM_MUSCLE_MAP` in `const.py`). Custom exercises use their body part. Unknown names count as *other* and are logged once at debug level.
+- **Next workout:** taken from your openGym schedule in this order: the day plan for today, the queue, the rotation, the weekly plan, and only then the routine after your last workout.
+- **Imported Hevy data** has no set types, so old warm-ups from a Hevy import count as working sets.
+
+
+- Integration: [`custom_components/opengym_to_ha`](custom_components/opengym_to_ha). The parsing and normalisation code ([`library.py`](custom_components/opengym_to_ha/library.py), [`processing.py`](custom_components/opengym_to_ha/processing.py)) has no Home Assistant imports, so it can be tested on its own.
 - Tests: `pytest tests` (the Home Assistant tests need `pytest-homeassistant-custom-component`). Test data is made up; never commit real user data or tokens.
 - CI runs HACS validation, hassfest, the full test suite and a check that the version numbers match.
 
