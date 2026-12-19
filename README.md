@@ -5,14 +5,11 @@
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
 [![Validate](https://github.com/poudenes/OpenGym-To-HA/actions/workflows/validate.yml/badge.svg)](https://github.com/poudenes/OpenGym-To-HA/actions/workflows/validate.yml)
 
-> [!WARNING]
-> **This integration is under active development.** Version 0.4.0 has all sensors, the calendar, statistics, actions and the six dashboard cards. Screenshots and translations follow in 1.0.0. Entity ids and attributes can still change before 1.0.0. Follow the [milestones](#roadmap) below; version 1.0.0 will be the first complete release.
-
 Your self-hosted [openGym](https://opengym.ch) training history in Home Assistant, plus six dashboard cards, in one install. It is the sister project of [Hevy to HA](https://github.com/poudenes/Hevy-To-HA): the same sensors, attributes and cards, but for openGym. Both can run side by side in one Home Assistant.
 
 - **Read-only.** The integration only reads your data with a scoped token. It never changes anything in openGym.
 - **Light on your server.** Every poll is one tiny request for a revision number. The full history is only downloaded when something changed.
-- **Planned:** sensors for your last workout, streaks, weekly volume, muscle recovery, the next workout from your openGym schedule, body measurements, one sensor per exercise with your PR, long-term statistics, a calendar and six Lovelace cards.
+- **Everything in one install:** sensors for your last workout, streaks, weekly volume, muscle recovery, the next workout from your openGym schedule, body measurements, one sensor per exercise with your PR, long-term statistics, a calendar and six Lovelace cards.
 
 ## Requirements
 
@@ -210,13 +207,9 @@ show_details: true
 | `show_header` | `true` | Show or hide the header |
 | `accent_color` | openGym lime (`#a3e635` dark, `#84cc16` light) | Any CSS colour, e.g. `"#4ECDC4"` for the Hevy teal or `var(--primary-color)` |
 
-## Roadmap
+## Changelog
 
-1. **Skeleton** ✅ manifest, HACS, CI, config flow with token and scope check, API client.
-2. **Normalisation** ✅ openGym state → internal model, muscle mapping, set rules, schedule, with unit tests.
-3. **Entities** ✅ coordinator with revision polling, sensors, binary sensors, calendar, button, statistics, actions, event, diagnostics.
-4. **Cards** ✅ the six cards and the demo page.
-5. **Release 1.0.0:** README with screenshots, translations (English and Dutch).
+- **1.0.0**: first complete release. Sensors, binary sensors, calendar, resync button, long-term statistics, actions, the `opengym_to_ha_workout_added` event, diagnostics and six dashboard cards, with English and Dutch translations.
 
 ## Development
 
