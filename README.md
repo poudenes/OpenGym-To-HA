@@ -254,6 +254,7 @@ show_charts: true
 show_periods: true
 show_sessions: true
 sessions: 5
+show_start: true        # on All: your first session under a divider, to see where you started
 line_color: ""          # empty = the accent colour
 rpe_color: ""           # the RPE dot in the session list; empty = openGym's gold
 ```
@@ -268,6 +269,7 @@ rpe_color: ""           # the RPE dot in the session list; empty = openGym's gol
 
 ## Changelog
 
+- **1.6.1**: Exercise progress card: on All, your very first session sits under the recent ones, behind a divider (`show_start`).
 - **1.6.0**: Exercise progress card, as in openGym: an exercise picker with your key lifts first, Top set / Est. 1RM / Effort / Max reps over 1M, 3M, 1Y or All, and the last sessions with RPE. Exercise sensors get `progress` and `key_lift` attributes.
 - **1.5.0**: Effort card and `sensor.opengym_effort`, as in openGym: average RPE per period (30d, 90d, 1Y, All), week by week and the RPE 10/9/8/7/≤6 distribution, with own colours per RPE.
 - **1.4.0**: Planned sets per week from your plan in the muscle map card (`muscle_planned` attribute), and own colours per mode: a low/high range for Sets and Planned, floor/full for Strength and ready/recovering/fatigued for Fatigue.
