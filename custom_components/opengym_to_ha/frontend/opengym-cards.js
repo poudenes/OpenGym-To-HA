@@ -9,7 +9,7 @@
  *   custom:opengym-muscle-map-card
  * Bundled with the openGym to HA integration: https://github.com/poudenes/OpenGym-To-HA
  */
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -1578,11 +1578,16 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
       title: "Muscle map",
       body: "",  // empty = follow the body type set in openGym
       view: "both",
-      period: "week",     // week | 30d | 90d | all (as in openGym; 30d, 90d and all are sets per week)
+      period: "week",     // week | 30d | 90d | all | planned (as in openGym; all but week are sets per week)
       mode: "sets",       // sets | fatigue | strength
       show_modes: true,   // Sets / Fatigue / Strength switch in the card
       target_sets: 0,
       color: "",
+      // Own colour ranges per mode (any CSS colour); empty = the accent colour / openGym's colours.
+      sets_low_color: "", sets_high_color: "",
+      planned_low_color: "", planned_high_color: "",
+      strength_floor_color: "", strength_full_color: "",
+      fatigue_ready_color: "", fatigue_recovering_color: "", fatigue_fatigued_color: "",
       show_header: true,
       show_legend: true,
       show_details: true,
@@ -1610,6 +1615,7 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
           { name: "period", selector: { select: { mode: "dropdown", options: [
             { value: "week", label: "This week" }, { value: "30d", label: "30 days (per week)" },
             { value: "90d", label: "90 days (per week)" }, { value: "all", label: "All time (per week)" },
+            { value: "planned", label: "Planned (per week, from your plan)" },
           ] } } },
           { name: "target_sets", selector: { number: { min: 0, max: 100, mode: "box" } } },
         ] },
@@ -1620,6 +1626,18 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
           { name: "show_modes", selector: { boolean: {} } },
         ] },
         { name: "color", selector: { text: {} } },
+        { type: "expandable", name: "", title: "Colours per mode", schema: [
+          { type: "grid", name: "", schema: [
+            { name: "sets_low_color", selector: { text: {} } }, { name: "sets_high_color", selector: { text: {} } },
+            { name: "planned_low_color", selector: { text: {} } }, { name: "planned_high_color", selector: { text: {} } },
+            { name: "strength_floor_color", selector: { text: {} } }, { name: "strength_full_color", selector: { text: {} } },
+          ] },
+          { type: "grid", name: "", schema: [
+            { name: "fatigue_ready_color", selector: { text: {} } },
+            { name: "fatigue_recovering_color", selector: { text: {} } },
+            { name: "fatigue_fatigued_color", selector: { text: {} } },
+          ] },
+        ] },
       ],
       computeLabel: (s) => ({
         entity: "Muscle group summary sensor", title: "Title", body: "Body", view: "View", period: "Period (sets)", mode: "Show",
@@ -1627,6 +1645,10 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
         target_sets: "Sets for the darkest colour (0 = most trained muscle)",
         show_header: "Show header", show_legend: "Show legend", show_details: "Show details",
         color: "Colour (CSS, optional)",
+        sets_low_color: "Sets: fewest", sets_high_color: "Sets: most",
+        planned_low_color: "Planned: fewest", planned_high_color: "Planned: most",
+        strength_floor_color: "Strength: floor (50%)", strength_full_color: "Strength: full (100%)",
+        fatigue_ready_color: "Fatigue: ready", fatigue_recovering_color: "Fatigue: recovering", fatigue_fatigued_color: "Fatigue: fatigued",
       })[s.name],
     };
   }
@@ -1648,7 +1670,30 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
 
   /** openGym's five strength steps (level 0 = floor at 50%, level 4 = full) on the accent colour. */
   _strengthFill(info) {
-    return this._fill([0.12, 0.3, 0.5, 0.75, 1][info?.level ?? 0] ?? 0.12);
+    const c = this._config;
+    const level = info?.level ?? 0;
+    if (c.strength_floor_color || c.strength_full_color) {
+      return this._range(level / 4, c.strength_floor_color, c.strength_full_color);
+    }
+    return this._fill([0.12, 0.3, 0.5, 0.75, 1][level] ?? 0.12);
+  }
+
+  /** A point 0..1 between two colours; a missing end falls back to a faint or full accent. */
+  _range(t, low, high) {
+    const hi = high || "var(--mm-color)";
+    const lo = low || `color-mix(in srgb, ${hi} 18%, var(--mm-idle))`;
+    return `color-mix(in srgb, ${hi} ${Math.round(Math.max(0, Math.min(1, t)) * 100)}%, ${lo})`;
+  }
+
+  /** Fill for a sets level 0..1: the mode's own colour range when one is set, else the accent shades. */
+  _setsFill(level) {
+    if (!level) return "var(--mm-idle)";
+    const c = this._config;
+    const planned = this._periodNow === "planned";
+    const low = (planned && c.planned_low_color) || c.sets_low_color;
+    const high = (planned && c.planned_high_color) || c.sets_high_color;
+    if (!low && !high) return this._fill(level);
+    return this._range((level - 0.12) / 0.88, low, high);
   }
 
   _sinceTrained(info) {
@@ -1660,7 +1705,10 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
   /** Fill for a fatigue value: green when ready, yellow while recovering, red when fatigued; stronger the higher it is. */
   _fatigueFill(info) {
     if (!info || !(info.fatigue >= 0.03)) return "var(--mm-idle)";
-    const col = info.status === "fatigued" ? "var(--hc-soon)" : info.status === "recovering" ? "var(--hc-recovering)" : "var(--hc-ready)";
+    const c = this._config;
+    const col = info.status === "fatigued" ? (c.fatigue_fatigued_color || "var(--hc-soon)")
+      : info.status === "recovering" ? (c.fatigue_recovering_color || "var(--hc-recovering)")
+      : (c.fatigue_ready_color || "var(--hc-ready)");
     const strength = Math.round(35 + Math.min(1, info.fatigue) * 65);
     return `color-mix(in srgb, ${col} ${strength}%, var(--mm-idle))`;
   }
@@ -1675,11 +1723,11 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
   get _periodNow() {
     const p = this._period || this._config.period;
     const v = p === "7d" ? "week" : p;
-    return ["week", "30d", "90d", "all"].includes(v) ? v : "week";
+    return ["week", "30d", "90d", "all", "planned"].includes(v) ? v : "week";
   }
 
   _periodLabel(period) {
-    return { week: "This week", "30d": "Last 30 days", "90d": "Last 90 days", all: "All time", "7d": "Last 7 days" }[period] || period;
+    return { week: "This week", "30d": "Last 30 days", "90d": "Last 90 days", all: "All time", planned: "Planned", "7d": "Last 7 days" }[period] || period;
   }
 
   _data() {
@@ -1688,7 +1736,7 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
     const ms = st.attributes.muscle_sets;
     if (ms) {
       const period = this._periodNow;
-      const p = ms[period];
+      const p = period === "planned" ? st.attributes.muscle_planned : ms[period];
       return { st, period, load: p || null, exercises: p?.exercises || {}, perWeek: !!p?.per_week };
     }
     // Older integration versions: rolling 7 or 30 days.
@@ -1733,7 +1781,7 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
         return `<path class="m${sel === g ? " sel" : ""} on" data-g="${g}" d="${path}" style="fill:${this._strengthFill(info)}"><title>${esc(titleCase(g))}: ${pct}% strength · ${esc(this._sinceTrained(info))}</title></path>`;
       }
       const v = sets[g] || 0;
-      return `<path class="m${sel === g ? " sel" : ""}${v ? " on" : ""}" data-g="${g}" d="${path}" style="fill:${this._fill(this._level(v, max))}"><title>${esc(titleCase(g))}: ${this._num(v, 1)} sets${this._wk ? " per week" : ""}</title></path>`;
+      return `<path class="m${sel === g ? " sel" : ""}${v ? " on" : ""}" data-g="${g}" d="${path}" style="fill:${this._setsFill(this._level(v, max))}"><title>${esc(titleCase(g))}: ${this._num(v, 1)} sets${this._wk ? " per week" : ""}</title></path>`;
     }).join("");
     const lines = (MM_LINES[side] || []).map((d) => `<path class="ln" d="${tf(d)}"/>`).join("");
     const hair = female ? MM_HAIR[side] : null;
@@ -1869,13 +1917,15 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
     const mapped = Object.entries(sets).filter(([g]) => MM_GROUPS_ON_MAP.has(g));
     const max = Math.max(0, ...mapped.map(([, v]) => v));
     const views = c.view === "front" ? ["front"] : c.view === "back" ? ["back"] : ["front", "back"];
-    const subtitle = `${periodLabel} · ${this._num(d.load.total_sets, 1)} sets${wk} · ${this._num(d.load.workouts)} workouts`;
+    const subtitle = d.period === "planned"
+      ? `Planned · ${this._num(d.load.total_sets, 1)} sets/wk · ${this._num(d.load.sessions, 1)} sessions`
+      : `${periodLabel} · ${this._num(d.load.total_sets, 1)} sets${wk} · ${this._num(d.load.workouts)} workouts`;
     const badge = `${mapped.length} muscles`;
 
     const legendMax = Number(c.target_sets) > 0 ? Number(c.target_sets) : max;
     const legend = c.show_legend !== false ? `
       <div class="legend">
-        <span>0</span><span class="grad" style="background:linear-gradient(90deg, ${this._fill(0.12)}, ${this._fill(0.55)}, ${this._fill(1)})"></span><span>${this._num(legendMax, 1)}${Number(c.target_sets) > 0 ? "+" : ""} sets${wk}</span>
+        <span>0</span><span class="grad" style="background:linear-gradient(90deg, ${this._setsFill(0.12)}, ${this._setsFill(0.55)}, ${this._setsFill(1)})"></span><span>${this._num(legendMax, 1)}${Number(c.target_sets) > 0 ? "+" : ""} sets${wk}</span>
       </div>` : "";
 
     const other = Object.entries(sets).filter(([g]) => !MM_GROUPS_ON_MAP.has(g));
@@ -1895,14 +1945,15 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
   _periods(d) {
     if (this._config.show_modes === false || !d.st.attributes.muscle_sets) return "";
     const tab = (value, label) => `<button role="tab" class="${d.period === value ? "act" : ""}" data-period="${value}" aria-selected="${d.period === value}">${label}</button>`;
-    return `<div class="modes periods" role="tablist">${tab("week", "Week")}${tab("30d", "30d")}${tab("90d", "90d")}${tab("all", "All")}</div>`;
+    const planned = d.st.attributes.muscle_planned ? tab("planned", "Planned") : "";
+    return `<div class="modes periods" role="tablist">${tab("week", "Week")}${tab("30d", "30d")}${tab("90d", "90d")}${tab("all", "All")}${planned}</div>`;
   }
 
   _details(d, sets, mapped) {
     const g = this._selected;
     if (!g) {
       const top = mapped.slice(0, 5);
-      if (!top.length) return `<div class="hint">No training in this period</div>`;
+      if (!top.length) return `<div class="hint">${d.period === "planned" ? "No plan with routines yet" : "No training in this period"}</div>`;
       return `<div class="top">${top.map(([m, v], i) => `
         <button class="chip rise" data-pick="${esc(m)}" style="--i:${i}">${esc(titleCase(m))} <b>${this._num(v, 1)}</b></button>`).join("")}
         <span class="hint">Tap a muscle for details</span></div>`;
@@ -1918,7 +1969,7 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
         </div>
         ${list.length ? list.map((e) => `
           <div class="ex"><span>${esc(e.exercise)}${e.role === "secondary" ? ` <em>secondary</em>` : ""}</span><span>${this._num(e.sets, 1)} sets${d.perWeek ? "/wk" : ""}</span></div>`).join("")
-          : `<div class="hint">Not trained in this period</div>`}
+          : `<div class="hint">${d.period === "planned" ? "Not in your plan" : "Not trained in this period"}</div>`}
       </div>`;
   }
 

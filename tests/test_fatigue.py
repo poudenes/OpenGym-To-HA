@@ -13,6 +13,7 @@ from custom_components.opengym_to_ha.fatigue import (
     muscle_fatigue,
     muscle_sets,
     muscle_strength,
+    planned_sets,
     set_log,
     status,
     strength_by_group,
@@ -171,3 +172,38 @@ def test_muscle_sets_periods() -> None:
     assert sets["week"]["exercises"]["chest"] == [{"exercise": "Bench press", "sets": 3.0, "role": "primary"}]
     assert sets["week"]["exercises"]["triceps"][0]["role"] == "secondary"
     assert sets["all"]["workouts"] == 3
+
+
+ROUTINES = [
+    {"id": "up", "name": "Upper", "ex": [{"id": "b1", "sets": 3}]},
+    {"id": "lo", "name": "Lower", "ex": [{"id": "sq", "sets": 4}]},
+]
+SQUAT = {"id": "sq", "n": "squat", "tg": "quads", "sm": ["glutes"], "bp": "upper legs"}
+
+
+def test_planned_sets_weekdays_plus_queue() -> None:
+    state = {"routines": ROUTINES, "week": {"1": ["up"], "4": "lo"}, "queue": {"ids": ["lo", "lo", "zz"], "startsOn": "2026-12-14"}}
+    plan = planned_sets(state, {"b1": BENCH, "sq": SQUAT}, {"b1": "Bench press"})
+    # "lo" is in the queue, so its weekday drops out; the queue counts it once (repeat and unknown id dropped).
+    assert plan["sets"]["chest"] == 3 and plan["sets"]["triceps"] == 1.2
+    assert plan["sets"]["quadriceps"] == 4
+    assert plan["total_sets"] == 7 and plan["sessions"] == 2
+    assert plan["exercises"]["chest"] == [{"exercise": "Bench press", "sets": 3.0, "role": "primary"}]
+
+
+def test_planned_sets_rotation_with_weekly_target() -> None:
+    state = {
+        "routines": ROUTINES,
+        "rotation": {"id": "rot", "sequence": ["up", "rest", "lo"]},
+        "queue": {"ids": ["up"], "since": 1, "rotationId": "rot"},
+        "weekTarget": 3,
+        "week": {"1": ["up"]},
+    }
+    plan = planned_sets(state, {"b1": BENCH, "sq": SQUAT})
+    # 3 sessions a week spread over a loop of 2 routines: each 1.5 times.
+    assert plan["sets"]["chest"] == 4.5 and plan["sets"]["quadriceps"] == 6
+    assert plan["sessions"] == 3
+
+
+def test_planned_sets_without_plan() -> None:
+    assert planned_sets({}, {})["sets"] == {}

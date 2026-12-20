@@ -542,3 +542,121 @@ def _parse_day(value: Any) -> date | None:
         return date.fromisoformat(str(value)[:10])
     except ValueError:
         return None
+
+
+# Planned sets per week, as openGym's Muscles → Sets → Planned (lib/muscles.ts loadOfWeeklyPlan).
+REST = "rest"
+
+
+def _queue_of(state: Mapping[str, Any]) -> dict[str, Any] | None:
+    """openGym queueOf: the queue with unknown and repeated ids dropped, or None when unreadable."""
+    q = state.get("queue")
+    if not isinstance(q, Mapping) or not isinstance(q.get("ids"), list):
+        return None
+    since = _num(q.get("since")) or 0
+    if q.get("strict") is True and not since > 0:
+        return None
+    known = {r.get("id") for r in state.get("routines") or [] if isinstance(r, Mapping)}
+    ids: list[Any] = []
+    for i in q["ids"]:
+        if i in known and i not in ids:
+            ids.append(i)
+    if not ids or not (isinstance(q.get("startsOn"), str) or since > 0):
+        return None
+    return {**q, "ids": ids}
+
+
+def _sequence_of(state: Mapping[str, Any]) -> list[Any]:
+    rotation = state.get("rotation")
+    seq = rotation.get("sequence") if isinstance(rotation, Mapping) else None
+    if not isinstance(seq, list):
+        return []
+    known = {r.get("id") for r in state.get("routines") or [] if isinstance(r, Mapping)}
+    out = [i for i in seq if i == REST or i in known]
+    return out if any(i != REST for i in out) else []
+
+
+def planned_sets(
+    state: Mapping[str, Any],
+    records: Mapping[str, Mapping[str, Any]],
+    names: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """The sets per muscle group that the plan programs in one week.
+
+    A rotation with a weekly target spreads that many sessions over the loop; otherwise every
+    routine on a weekday plus every session of the queue (or loop) counts once.
+    """
+    names = names or {}
+    routines = {r.get("id"): r for r in state.get("routines") or [] if isinstance(r, Mapping)}
+    custom = {str(c["id"]): c for c in state.get("customEx") or [] if isinstance(c, Mapping) and c.get("id")}
+    q = _queue_of(state)
+    rotation = state.get("rotation") if isinstance(state.get("rotation"), Mapping) else None
+    target_raw = _num(state.get("weekTarget"))
+    target = round(target_raw) if target_raw is not None and 1 <= round(target_raw) <= 7 else None
+    loop = [i for i in _sequence_of(state) if i != REST] if q and rotation and q.get("rotationId") == rotation.get("id") else []
+
+    sessions: list[tuple[Any, float]] = []  # (routine id, how many times a week)
+    if loop and target:
+        sessions = [(i, target / len(loop)) for i in loop]
+    else:
+        queued = set(loop or (q["ids"] if q else []))
+        week = state.get("week") if isinstance(state.get("week"), Mapping) else {}
+        for value in week.values():
+            for i in value if isinstance(value, list) else [value]:
+                if i is not None and i not in queued:
+                    sessions.append((i, 1.0))
+        sessions += [(i, 1.0) for i in (loop or (q["ids"] if q else []))]
+
+    by_slug: dict[str, float] = {}
+    per_exercise: dict[str, float] = {}
+    weights_of: dict[str, dict[str, float]] = {}
+    total = 0.0
+    counted = 0
+    for routine_id, times in sessions:
+        routine = routines.get(routine_id)
+        if not routine:
+            continue
+        counted += 1
+        for item in routine.get("ex") or []:
+            if not isinstance(item, Mapping) or not item.get("id"):
+                continue
+            ex_id = str(item["id"])
+            n = (_num(item.get("sets")) or 1) * times
+            source = custom.get(ex_id) or item
+            if not source.get("muscleWeights"):
+                source = records.get(ex_id) or source
+            weights = weights_of.setdefault(ex_id, exercise_weights(source))
+            total += n
+            per_exercise[ex_id] = per_exercise.get(ex_id, 0.0) + n
+            for slug, weight in weights.items():
+                by_slug[slug] = by_slug.get(slug, 0.0) + weight * n
+
+    groups: dict[str, float] = {}
+    for slug, value in by_slug.items():
+        if group := SLUG_GROUPS.get(slug):
+            groups[group] = max(groups.get(group, 0.0), value)
+    exercises: dict[str, list[dict[str, Any]]] = {}
+    for ex_id, n in per_exercise.items():
+        best: dict[str, float] = {}
+        for slug, weight in weights_of[ex_id].items():
+            if (group := SLUG_GROUPS.get(slug)) and weight > best.get(group, 0.0):
+                best[group] = weight
+        for group, weight in best.items():
+            exercises.setdefault(group, []).append(
+                {"exercise": names.get(ex_id) or ex_id, "sets": round(n, 1), "role": "primary" if weight >= 1 else "secondary"}
+            )
+    for alias, source_group in GROUP_ALIASES.items():
+        if source_group in groups:
+            groups[alias] = groups[source_group]
+        if source_group in exercises:
+            exercises[alias] = exercises[source_group]
+    return {
+        "sets": {g: round(v, 1) for g, v in sorted(groups.items(), key=lambda kv: (-kv[1], kv[0])) if round(v, 1) > 0},
+        "per_week": True,
+        "total_sets": round(total, 1),
+        "sessions": round(sum(t for i, t in sessions if i in routines), 1),
+        "exercises": {
+            g: sorted(items, key=lambda i: (i["role"] != "primary", -i["sets"], i["exercise"]))
+            for g, items in sorted(exercises.items())
+        },
+    }
