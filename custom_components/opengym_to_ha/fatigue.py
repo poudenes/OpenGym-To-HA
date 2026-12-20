@@ -22,6 +22,7 @@ into Hevy's muscle groups (the highest value wins) for the cards.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from datetime import date, timedelta
 import math
 from typing import Any
 
@@ -412,3 +413,132 @@ def strength_by_group(by_slug: Mapping[str, Mapping[str, Any]]) -> dict[str, dic
         if source in groups:
             groups[alias] = dict(groups[source])
     return groups
+
+
+# Sets per muscle, as openGym's Stats "Muscles → Sets → Completed" view (sync-merge Nn/An/Pn, Stats oi).
+SET_PERIODS = ("week", "30d", "90d", "all")
+
+
+def _set_count(raw_set: Mapping[str, Any]) -> float:
+    """openGym Mn: a set done on both sides counts half per side; a timed one-side set counts half."""
+    sides = raw_set.get("sides")
+    if isinstance(sides, Mapping):
+        return ((1 if (sides.get("L") or {}).get("done") is True else 0) + (1 if (sides.get("R") or {}).get("done") is True else 0)) / 2
+    if raw_set.get("done") is not True:
+        return 0.0
+    timed = raw_set.get("sec") is not None and raw_set.get("r") is None
+    return 0.5 if raw_set.get("side") in ("L", "R") and timed else 1.0
+
+
+def set_log(raw_workouts: Iterable[Mapping[str, Any]], records: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """Completed working sets per exercise per workout, plus each exercise's muscle weights.
+
+    Independent of the current time, so the coordinator stores it with the model.
+    """
+    workouts: list[dict[str, Any]] = []
+    weights: dict[str, dict[str, float]] = {}
+    for workout in raw_workouts:
+        if not isinstance(workout, Mapping) or (t := _start_ms(workout)) is None:
+            continue
+        exercises = []
+        for entry in workout.get("entries") or []:
+            if not isinstance(entry, Mapping):
+                continue
+            n = sum(_set_count(s) for s in entry.get("sets") or [] if isinstance(s, Mapping) and not _is_warmup(s))
+            ex_id = str(entry.get("id") or "")
+            if n <= 0 or not ex_id:
+                continue
+            exercises.append([ex_id, n])
+            if ex_id not in weights:
+                weights[ex_id] = {k: round(v, 3) for k, v in exercise_weights(records.get(ex_id)).items()}
+        workouts.append({"t": t, "d": str(workout.get("d") or "")[:10], "ex": exercises})
+    return {"workouts": workouts, "weights": weights}
+
+
+def _week_start(day: date, first_weekday: int) -> date:
+    """first_weekday: 0 = Sunday, 1 = Monday (openGym's weekStart)."""
+    offset = (day.weekday() + 1) % 7 if first_weekday == 0 else day.weekday()
+    return day - timedelta(days=offset)
+
+
+def muscle_sets(
+    log: Mapping[str, Any],
+    now_ms: float,
+    today: date,
+    first_weekday: int = 1,
+    names: Mapping[str, str] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Per period: sets per muscle group as openGym shows them.
+
+    ``week`` is the current calendar week (plain sets); ``30d``, ``90d`` and ``all`` are sets per week
+    (openGym divides by the period's weeks; for ``all`` by the weeks since the first workout, at least 1).
+    """
+    weights = log.get("weights") or {}
+    names = names or {}
+    week = _week_start(today, first_weekday)
+    result: dict[str, dict[str, Any]] = {}
+    for period in SET_PERIODS:
+        if period == "week":
+            picked = [w for w in log.get("workouts") or [] if _parse_day(w.get("d")) and _week_start(_parse_day(w["d"]), first_weekday) == week]
+        elif period == "all":
+            picked = list(log.get("workouts") or [])
+        else:
+            days = int(period[:-1])
+            picked = [w for w in log.get("workouts") or [] if w["t"] > now_ms - days * DAY_MS]
+        if period == "week":
+            divisor = 1.0
+        elif period == "all":
+            first = min((w["t"] for w in picked), default=None)
+            divisor = max(1.0, (now_ms - first) / (7 * DAY_MS)) if first is not None else 1.0
+        else:
+            divisor = int(period[:-1]) / 7
+        by_slug: dict[str, float] = {}
+        per_exercise: dict[str, float] = {}
+        total = 0.0
+        for w in picked:
+            for ex_id, n in w["ex"]:
+                total += n
+                per_exercise[ex_id] = per_exercise.get(ex_id, 0.0) + n
+                for slug, weight in (weights.get(ex_id) or {}).items():
+                    by_slug[slug] = by_slug.get(slug, 0.0) + weight * n
+        groups: dict[str, float] = {}
+        exercises: dict[str, list[dict[str, Any]]] = {}
+        for slug, value in by_slug.items():
+            group = SLUG_GROUPS.get(slug)
+            if group:
+                groups[group] = max(groups.get(group, 0.0), value / divisor)
+        for alias, source in GROUP_ALIASES.items():
+            if source in groups:
+                groups[alias] = groups[source]
+        for ex_id, n in per_exercise.items():
+            best: dict[str, float] = {}
+            for slug, weight in (weights.get(ex_id) or {}).items():
+                if (group := SLUG_GROUPS.get(slug)) and weight > best.get(group, 0.0):
+                    best[group] = weight
+            for group, weight in best.items():
+                exercises.setdefault(group, []).append({
+                    "exercise": names.get(ex_id) or ex_id,
+                    "sets": round(n / divisor, 1),
+                    "role": "primary" if weight >= 1 else "secondary",
+                })
+        for alias, source in GROUP_ALIASES.items():
+            if source in exercises:
+                exercises[alias] = exercises[source]
+        result[period] = {
+            "sets": {g: round(v, 1) for g, v in sorted(groups.items(), key=lambda kv: (-kv[1], kv[0])) if round(v, 1) > 0},
+            "per_week": period != "week",
+            "total_sets": round(total / divisor, 1),
+            "workouts": len(picked),
+            "exercises": {
+                g: sorted(items, key=lambda i: (i["role"] != "primary", -i["sets"], i["exercise"]))
+                for g, items in sorted(exercises.items())
+            },
+        }
+    return result
+
+
+def _parse_day(value: Any) -> date | None:
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None

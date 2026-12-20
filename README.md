@@ -186,9 +186,11 @@ show_next: true
 
 <img src="docs/cards/opengym-muscle-map-card.png" width="380" alt="Muscle map card">
 
-A body, front and back, with every muscle coloured by its working sets in the last 7 or 30 days, by **fatigue** the way openGym's own Stats page computes it (green when ready, yellow while recovering, red when fatigued), or by retained **strength**. Switch between them in the card. Tap a muscle for its sets and exercises, its fatigue and when it will be ready again, or how many weeks ago you trained it. The body follows the body type set in openGym, unless you set `body`.
+A body, front and back, with every muscle coloured by its working sets (this week, or per week over the last 30 or 90 days or all time, as in openGym), by **fatigue** the way openGym's own Stats page computes it (green when ready, yellow while recovering, red when fatigued), or by retained **strength**. Switch between them in the card. Tap a muscle for its sets and exercises, its fatigue and when it will be ready again, or how many weeks ago you trained it. The body follows the body type set in openGym, unless you set `body`.
 
 Fatigue uses openGym's formula: every set counts by effort (reps in reserve, logged or estimated from your best 1RM), a workout's stimulus is scaled by your recent training load, and it decays with a half-life per muscle (24 h for small muscles, 30 h for large upper-body muscles, 48 h for legs and lower back). The values are in the `muscle_fatigue` attribute of `sensor.opengym_muscle_group_summary`.
+
+Sets count the way openGym's Muscles view does: every completed set that is not a warm-up counts once for the main muscle and 0.4 for a secondary one (openGym's own muscle data per exercise). **Week** is the current calendar week (it follows your week start in openGym); **30d**, **90d** and **All** show the average sets per week over that period (All: since your first workout). The values are in the `muscle_sets` attribute; the older `muscle_load` (rolling 7 and 30 days, secondary muscles at half) stays for existing dashboards.
 
 Strength also follows openGym: a muscle stays at 100% for two weeks after you last trained it (a completed, non-warm-up set of an exercise that works it), then halves every four weeks, down to a floor of 50%. The map uses openGym's five colour steps (50, 62.5, 75, 87.5 and 100%). The values are in the `muscle_strength` attribute: `strength`, `level` (0 to 4) and `weeks_since`.
 
@@ -198,8 +200,8 @@ entity: sensor.opengym_muscle_group_summary
 body: ""            # empty = as in openGym; or male | female
 view: both          # front | back | both
 mode: sets          # sets | fatigue | strength
-show_modes: true    # the Sets / Fatigue / Strength switch
-period: 7d          # 7d | 30d (sets)
+show_modes: true    # the Sets / Fatigue / Strength switch and the period switch
+period: week        # week | 30d | 90d | all (sets; 7d from older configs means week)
 target_sets: 0      # sets for the darkest colour; 0 = your most trained muscle
 show_legend: true
 show_details: true
@@ -215,6 +217,7 @@ show_details: true
 
 ## Changelog
 
+- **1.3.0**: sets per muscle as in openGym: Week, 30d, 90d and All (per week), with a period switch in the muscle map card and a `muscle_sets` attribute.
 - **1.2.0**: retained muscle strength as in openGym, as a `muscle_strength` attribute and a Strength mode in the muscle map card.
 - **1.1.1**: muscle fatigue now uses the curated muscle data that openGym keeps beside its exercise library (for example the deadlift also loads quads, adductors and abs), so the values match the openGym portal.
 - **1.1.0**: muscle fatigue as in openGym, as a `muscle_fatigue` attribute and a Fatigue mode in the muscle map card.
