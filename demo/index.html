@@ -27,6 +27,8 @@
   <opengym-personal-records-card id="prs"></opengym-personal-records-card>
   <opengym-activity-card id="act"></opengym-activity-card>
   <opengym-last-workout-card id="last"></opengym-last-workout-card>
+  <opengym-effort-card id="eff"></opengym-effort-card>
+  <opengym-effort-card id="effc"></opengym-effort-card>
   <opengym-muscle-map-card id="map"></opengym-muscle-map-card>
   <opengym-muscle-map-card id="mapf"></opengym-muscle-map-card>
   <opengym-muscle-map-card id="fat"></opengym-muscle-map-card>
@@ -36,6 +38,7 @@
 <script>
   // Minimal ha-icon stub using MDI paths for the demo only.
   const P = {
+    "mdi:speedometer": "M12,16A3,3 0 0,1 9,13C9,11.88 9.61,10.9 10.5,10.39L20.21,4.77L14.68,14.35C14.18,15.33 13.17,16 12,16M12,3C13.81,3 15.5,3.5 16.97,4.32L14.87,5.53C14,5.19 13,5 12,5A8,8 0 0,0 4,13C4,15.21 4.89,17.21 6.34,18.65H6.35C6.74,19.04 6.74,19.67 6.35,20.06C5.96,20.45 5.32,20.45 4.93,20.07V20.07C3.12,18.26 2,15.76 2,13A10,10 0 0,1 12,3M22,13C22,15.76 20.88,18.26 19.07,20.07V20.07C18.68,20.45 18.05,20.45 17.66,20.06C17.27,19.67 17.27,19.04 17.66,18.65V18.65C19.11,17.2 20,15.21 20,13C20,12 19.81,11 19.46,10.1L20.67,8C21.5,9.5 22,11.18 22,13Z",
     "mdi:arm-flex": "M7,20.5C5,20.5 3,19 3,16.5C3,14 5,12 7,12C9,12 11,13 13,13C16,13 17,10 17,8C17,6 18,5 20,5C21,5 22,6 21,7L20,10C19,13 18,17 14,19C12,20 9.5,20.5 7,20.5Z",
     "mdi:chart-bar": "M22,21H2V3H4V19H6V10H10V19H12V6H16V19H18V14H22V21Z",
     "mdi:trophy": "M18 2C17.1 2 16 3 16 4H8C8 3 6.9 2 6 2H2V11C2 12 3 13 4 13H6.2C6.6 15 7.9 16.7 11 17V19.08C8 19.54 8 22 8 22H16C16 22 16 19.54 13 19.08V17C16.1 16.7 17.4 15 17.8 13H20C21 13 22 12 22 11V2H18M6 11H4V4H6V11M20 11H18V4H20V11Z",
@@ -182,12 +185,35 @@
   const LANG = q.get("lang") || "nl";
   let hass = { states, locale: { language: LANG }, language: LANG, themes: { darkMode: true } };
   if (q.get("light")) { document.body.classList.add("light"); hass.themes = { darkMode: false }; }
+  {
+    // Made-up openGym-style effort: average RPE per period, week by week and the RPE histogram.
+    const mk = (avg, hard, rated, est, sets, hist, nweeks, seed) => {
+      const weeks = []; const end = new Date(2026, 11, 14);
+      for (let i = nweeks - 1; i >= 0; i--) {
+        const d = new Date(end); d.setDate(end.getDate() - 7 * i);
+        const rpe = Math.max(6.5, Math.min(9.8, avg + Math.sin((i + seed) * 0.9) * 0.6 + (i % 5 === 0 ? -0.5 : 0)));
+        weeks.push({ week: d.toISOString().slice(0, 10), rpe: Math.round(rpe * 10) / 10, sets: 30 + ((i * 7 + seed) % 25) });
+      }
+      const tot = hist.reduce((a, b) => a + b, 0);
+      const keys = ["10", "9", "8", "7", "6"];
+      const histogram = Object.fromEntries(keys.map((k, i) => [k, { sets: hist[i], pct: Math.round((hist[i] / tot) * 100) }]));
+      return { average_rpe: avg, average_rir: Math.round((10 - avg) * 10) / 10, hard_pct: hard, estimated: est > rated, rated, estimated_sets: est, sets, histogram, weeks };
+    };
+    const periods = {
+      "30d": mk(8.8, 84, 36, 120, 168, [52, 40, 30, 19, 15], 5, 1),
+      "90d": mk(8.9, 86, 98, 412, 560, [180, 140, 98, 62, 30], 13, 2),
+      "1y": mk(9.0, 87, 482, 3311, 4100, [1550, 1180, 700, 380, 290], 52, 3),
+      all: mk(9.0, 87, 482, 3793, 4389, [1620, 1240, 760, 400, 254], 60, 4),
+    };
+    states["sensor.opengym_effort"] = { state: "8.9", last_updated: "x", attributes: { unit_of_measurement: "RPE", friendly_name: "openGym Effort", period: "90d", hard_pct: 86, periods } };
+  }
   function toggleTheme() {
     const light = document.body.classList.toggle("light");
     hass = { ...hass, themes: { darkMode: !light } };
     for (const id of Object.keys(cards)) document.getElementById(id).hass = hass;
   }
-  const cards = { rec: {}, vol: {}, prs: {}, act: {}, last: {} };
+  const cards = { rec: {}, vol: {}, prs: {}, act: {}, last: {}, eff: {} };
+  cards.effc = { title: "Effort (own colours)", period: "all", rpe10_color: "#ef4444", rpe9_color: "#f97316", rpe8_color: "#facc15", rpe7_color: "#22d3ee", rpe6_color: "#475569", line_color: "#f97316" };
   cards.map = {}; cards.mapf = { body: "female", title: "Muscle map (female)" }; cards.fat = { mode: "fatigue", title: "Muscle fatigue" }; cards.str = { mode: "strength", title: "Muscle strength", strength_floor_color: "#3b0764", strength_full_color: "#e879f9" };
   cards.col = { title: "Own colours", period: "planned", sets_low_color: "#1e3a8a", sets_high_color: "#22d3ee", fatigue_ready_color: "#22d3ee", fatigue_recovering_color: "#f59e0b", fatigue_fatigued_color: "#ef4444" };
   for (const [id, cfg] of Object.entries(cards)) { const el = document.getElementById(id); el.setConfig(cfg); el.hass = hass; }

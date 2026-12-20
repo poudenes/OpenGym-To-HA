@@ -9,7 +9,7 @@
  *   custom:opengym-muscle-map-card
  * Bundled with the openGym to HA integration: https://github.com/poudenes/OpenGym-To-HA
  */
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -2053,6 +2053,202 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
   }
 }
 
+/* ============================================================== EFFORT CARD */
+
+const EFFORT_BINS = [
+  { key: "10", label: "RPE 10", opt: "rpe10_color", mix: 100 },
+  { key: "9", label: "RPE 9", opt: "rpe9_color", mix: 72 },
+  { key: "8", label: "RPE 8", opt: "rpe8_color", mix: 50 },
+  { key: "7", label: "RPE 7", opt: "rpe7_color", mix: 34 },
+  { key: "6", label: "RPE ≤ 6", opt: "rpe6_color", mix: 0 },
+];
+const EFFORT_PERIODS = [["30d", "30d"], ["90d", "90d"], ["1y", "1Y"], ["all", "All"]];
+
+class OpenGymEffortCard extends OpenGymBaseCard {
+  static get defaults() {
+    return {
+      entity: "sensor.opengym_effort",
+      title: "Effort",
+      period: "90d",          // 30d | 90d | 1y | all
+      show_header: true,
+      show_periods: true,
+      show_chart: true,
+      show_distribution: true,
+      // Own colours (any CSS colour); empty = openGym's ramp on the accent colour, grey for RPE 6 and below.
+      rpe10_color: "", rpe9_color: "", rpe8_color: "", rpe7_color: "", rpe6_color: "",
+      line_color: "",         // the week-by-week line; empty = the RPE 10 colour
+    };
+  }
+
+  static getStubConfig() { return { entity: "sensor.opengym_effort" }; }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        { name: "entity", required: true, selector: { entity: { domain: "sensor" } } },
+        { name: "title", selector: { text: {} } },
+        { name: "period", selector: { select: { mode: "dropdown", options: [
+          { value: "30d", label: "30 days" }, { value: "90d", label: "90 days" },
+          { value: "1y", label: "1 year" }, { value: "all", label: "All time" },
+        ] } } },
+        { type: "grid", name: "", schema: [
+          { name: "show_header", selector: { boolean: {} } },
+          { name: "show_periods", selector: { boolean: {} } },
+          { name: "show_chart", selector: { boolean: {} } },
+          { name: "show_distribution", selector: { boolean: {} } },
+        ] },
+        { type: "expandable", name: "", title: "Colours", schema: [
+          { type: "grid", name: "", schema: [
+            { name: "rpe10_color", selector: { text: {} } }, { name: "rpe9_color", selector: { text: {} } },
+            { name: "rpe8_color", selector: { text: {} } }, { name: "rpe7_color", selector: { text: {} } },
+            { name: "rpe6_color", selector: { text: {} } }, { name: "line_color", selector: { text: {} } },
+          ] },
+        ] },
+      ],
+      computeLabel: (s) => ({
+        entity: "Effort sensor", title: "Title", period: "Period",
+        show_header: "Show header", show_periods: "Show the period switch", show_chart: "Show week by week", show_distribution: "Show where the sets land",
+        rpe10_color: "RPE 10", rpe9_color: "RPE 9", rpe8_color: "RPE 8", rpe7_color: "RPE 7", rpe6_color: "RPE 6 and below",
+        line_color: "Line (week by week)",
+      })[s.name],
+    };
+  }
+
+  _signature() {
+    const s = this._hass.states[this._config.entity];
+    return s ? s.last_updated + JSON.stringify(s.attributes.periods || null) + (this._period || "") : "missing";
+  }
+
+  get _periodNow() {
+    const p = this._period || this._config.period;
+    return EFFORT_PERIODS.some(([v]) => v === p) ? p : "90d";
+  }
+
+  _binColor(bin) {
+    const own = this._config[bin.opt];
+    if (own) return own;
+    return bin.mix ? `color-mix(in srgb, var(--hc-accent) ${bin.mix}%, var(--ef-dim))` : "var(--ef-tail)";
+  }
+
+  _chart(weeks) {
+    if (weeks.length < 2) return "";
+    const W = 320, H = 130, L = 46, R = 8, T = 8, B = 22;
+    const t0 = Date.parse(weeks[0].week), t1 = Date.parse(weeks[weeks.length - 1].week);
+    const lo = Math.min(7, ...weeks.map((w) => w.rpe)), hi = 10;
+    const x = (w) => L + ((Date.parse(w.week) - t0) / Math.max(1, t1 - t0)) * (W - L - R);
+    const y = (v) => T + (1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * (H - T - B);
+    const pts = weeks.map((w) => `${x(w).toFixed(1)},${y(w.rpe).toFixed(1)}`);
+    const line = this._config.line_color || this._binColor(EFFORT_BINS[0]);
+    const grid = [10, 8].filter((v) => v >= lo).map((v) =>
+      `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">RPE ${v}</text>`).join("");
+    // A label at the start of every other month that the chart spans.
+    const months = [];
+    const d = new Date(t0); d.setDate(1); d.setMonth(d.getMonth() + 1);
+    const span = (t1 - t0) / 86400000;
+    const step = span > 400 ? 3 : span > 120 ? 2 : 1;
+    for (; d.getTime() <= t1; d.setMonth(d.getMonth() + step)) {
+      const xx = L + ((d.getTime() - t0) / Math.max(1, t1 - t0)) * (W - L - R);
+      months.push(`<line x1="${xx}" x2="${xx}" y1="${T}" y2="${H - B}" class="gl v"/><text x="${xx}" y="${H - 6}" text-anchor="middle">${esc(d.toLocaleDateString(this._locale, { month: "short" }))}</text>`);
+    }
+    const last = weeks[weeks.length - 1];
+    const tip = (w) => `${esc(new Date(w.week).toLocaleDateString(this._locale, { day: "numeric", month: "short" }))}: RPE ${this._num(w.rpe, 1)} · ${w.sets} sets`;
+    return `
+      <div class="sec">Week by week <span class="hint">↑ harder</span></div>
+      <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Week by week">
+        <defs><linearGradient id="efg" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stop-color="${esc(line)}" stop-opacity=".28"/><stop offset="1" stop-color="${esc(line)}" stop-opacity="0"/>
+        </linearGradient></defs>
+        ${months.join("")}${grid}
+        <polygon points="${L},${H - B} ${pts.join(" ")} ${x(last).toFixed(1)},${H - B}" fill="url(#efg)"/>
+        <polyline points="${pts.join(" ")}" fill="none" stroke="${esc(line)}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+        ${weeks.map((w) => `<circle cx="${x(w).toFixed(1)}" cy="${y(w.rpe).toFixed(1)}" r="6" class="hit"><title>${tip(w)}</title></circle>`).join("")}
+        <circle cx="${x(last).toFixed(1)}" cy="${y(last.rpe).toFixed(1)}" r="4.5" fill="${esc(line)}"/>
+      </svg>`;
+  }
+
+  _body() {
+    const c = this._config;
+    const st = this._hass.states[c.entity];
+    if (!st) return this._header("mdi:speedometer", c.title) + this._missing(c.entity);
+    const periods = st.attributes.periods;
+    if (!periods) return this._header("mdi:speedometer", c.title) + `<div class="empty">Update the openGym to HA integration to show effort</div>`;
+    const period = this._periodNow;
+    const p = periods[period] || {};
+    const est = p.estimated;
+    const tabs = c.show_periods !== false ? `<div class="modes" role="tablist">${EFFORT_PERIODS.map(([v, l]) =>
+      `<button role="tab" class="${v === period ? "act" : ""}" data-period="${v}" aria-selected="${v === period}">${l}</button>`).join("")}</div>` : "";
+    const subtitle = `How close to failure${est ? " · estimated" : ""}`;
+    if (!p.sets) return `${this._header("mdi:speedometer", c.title, subtitle)}${tabs}<div class="hint">No finished sets in this period.</div>`;
+    const avg = p.average_rpe;
+    const hero = `
+      <div class="hero">
+        <span class="big">${avg == null ? "–" : `<span data-count="${avg}" data-decimals="${Number.isInteger(avg) ? 0 : 1}" data-locale="${esc(this._locale || "")}">${this._num(avg, 1)}</span>`} <small>RPE</small></span>
+        <span class="hint">average effort</span>
+      </div>
+      <div class="sub">${p.hard_pct != null ? `<b>${p.hard_pct}%</b> at RPE 7 or harder · ` : ""}<span class="hint">${est
+        ? `${this._num(p.rated)} rated · ${this._num(p.estimated_sets)} estimated of ${this._num(p.sets)} sets`
+        : `${this._num(p.rated)} of ${this._num(p.sets)} finished sets rated`}</span></div>
+      ${est ? `<div class="hint note">Estimated from your weights, taking your best set of the last 90 days as all-out. Rate a few sets and this turns into the real thing.</div>` : ""}`;
+    const chart = c.show_chart !== false ? this._chart(p.weeks || []) : "";
+    let dist = "";
+    if (c.show_distribution !== false) {
+      const hist = p.histogram || {};
+      const bins = EFFORT_BINS.map((b) => ({ ...b, color: this._binColor(b), n: hist[b.key]?.sets || 0, pct: hist[b.key]?.pct || 0 }));
+      const total = bins.reduce((s, b) => s + b.n, 0) || 1;
+      dist = `
+        <div class="sec">Where the sets land</div>
+        <div class="stack">${bins.filter((b) => b.n).map((b) => `<span style="flex:${b.n / total};background:${b.color}" title="${b.label}: ${b.n}"></span>`).join("")}</div>
+        <div class="bins">${bins.map((b) => `
+          <div class="bin"><i style="background:${b.color}"></i><span>${b.label}</span><b>${b.n ? `${this._num(b.n)} · ${b.pct}%` : "–"}</b></div>`).join("")}
+        </div>
+        <div class="hint foot">Most working sets belong close to failure, not at it. Half at the floor and half at the top still average out to a healthy-looking middle.</div>`;
+    }
+    return `${this._header("mdi:speedometer", c.title, subtitle)}${tabs}${hero}${chart}${dist}`;
+  }
+
+  _bind() {
+    const root = this.shadowRoot;
+    root.querySelectorAll("[data-period]").forEach((b) => b.addEventListener("click", () => {
+      this._period = b.dataset.period;
+      this._sig = null;
+      this._update(true);
+    }));
+    root.querySelector(".head-icon")?.addEventListener("click", () => fireMoreInfo(this, this._config.entity));
+  }
+
+  static get css() {
+    return `
+      :host { --ef-dim: color-mix(in srgb, var(--hc-text) 14%, transparent); --ef-tail: color-mix(in srgb, var(--hc-text) 30%, transparent); }
+      .head-icon { cursor: pointer; }
+      .modes { display: inline-flex; gap: 2px; padding: 3px; margin: -6px 0 12px; border-radius: 999px; background: var(--hc-track); }
+      .modes button { padding: 4px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--hc-muted); }
+      .modes button.act { color: var(--hc-text); background: var(--hc-surface); box-shadow: inset 0 0 0 1px var(--hc-line); }
+      .hero { display: flex; align-items: baseline; gap: 10px; }
+      .big { font-size: 34px; font-weight: 800; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+      .big small { font-size: 22px; font-weight: 800; }
+      .sub { font-size: 13px; margin-top: 2px; }
+      .hint { font-size: 12px; color: var(--hc-muted); }
+      .note { margin-top: 6px; line-height: 1.4; }
+      .sec { font-size: 12px; font-weight: 650; color: var(--hc-muted); margin: 16px 0 6px; }
+      .sec .hint { font-weight: 500; margin-left: 6px; }
+      .chart { width: 100%; height: auto; display: block; overflow: visible; }
+      .chart text { font-size: 9.5px; fill: var(--hc-muted); font-variant-numeric: tabular-nums; }
+      .chart .gl { stroke: var(--hc-line); stroke-width: 1; }
+      .chart .gl.v { opacity: .6; }
+      .chart .hit { fill: transparent; cursor: default; }
+      .stack { display: flex; gap: 2px; height: 12px; border-radius: 999px; overflow: hidden; background: var(--hc-track); }
+      .stack span { display: block; height: 100%; min-width: 3px; }
+      .bins { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; margin-top: 10px; font-size: 13px; }
+      .bin { display: flex; align-items: center; gap: 8px; }
+      .bin i { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+      .bin span { color: var(--hc-muted); }
+      .bin b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+      .foot { margin-top: 12px; line-height: 1.4; }
+      .empty { padding: 14px; color: var(--hc-muted); font-size: 13px; }
+    `;
+  }
+}
+
 /* --------------------------------------------------------------- register */
 
 const CARDS = [
@@ -2061,6 +2257,7 @@ const CARDS = [
   ["opengym-muscle-map-card", OpenGymMuscleMapCard, "openGym Muscle Map", "Front and back body map coloured by sets per muscle, or by fatigue or retained strength the way openGym computes them."],
   ["opengym-personal-records-card", OpenGymPersonalRecordsCard, "openGym Personal Records", "All personal records grouped by muscle, with estimated 1RM and filter chips."],
   ["opengym-activity-card", OpenGymActivityCard, "openGym Activity", "Streak, weekly goal, this week's sessions and a training heatmap."],
+  ["opengym-effort-card", OpenGymEffortCard, "openGym Effort", "How close to failure you train: average RPE, week by week and where the sets land, as in openGym."],
   ["opengym-last-workout-card", OpenGymLastWorkoutCard, "openGym Last Workout", "Your last session with volume, duration, comparison, exercises and what's up next."],
 ];
 

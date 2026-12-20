@@ -59,6 +59,7 @@ The entities mirror [Hevy to HA](https://github.com/poudenes/Hevy-To-HA) with th
 | `sensor.opengym_muscle_group_summary` | Muscles of the last workout | `muscle_load`, `muscle_load_exercises`, `muscles_due`, `days_since_last` |
 | `sensor.opengym_weekly_muscle_volume` | Volume in the last 7 days | per muscle group and exercise |
 | `sensor.opengym_weekly_distance` | Distance in the last 7 days | per exercise |
+| `sensor.opengym_effort` | Average effort (RPE) of the last 90 days, as in openGym | `hard_pct`, `periods` (30d, 90d, 1y, all: average, % at RPE 7+, rated/estimated sets, histogram, week by week) |
 | `sensor.opengym_next_workout` | Next routine from your openGym schedule | `source` (dayPlan, queue, rotation, week or fallback), `is_rest_day`, `days_until_next_workout`, `rotation_position`, `exercises_preview` |
 | `sensor.opengym_days_until_next_workout` | 0 on a training day | `is_rest_day`, `source` |
 | `sensor.opengym_last_body_measurement` | Date of the last body entry | `history` |
@@ -103,6 +104,7 @@ The cards are registered automatically. Add them through **Add card** (search fo
 | **Activity** | `custom:opengym-activity-card` | streak, workout counts, worked-out-today and the full workout history |
 | **Last workout** | `custom:opengym-last-workout-card` | `sensor.opengym_last_workout_summary` (+ history and next workout) |
 | **Muscle map** | `custom:opengym-muscle-map-card` | `sensor.opengym_muscle_group_summary` |
+| **Effort** | `custom:opengym-effort-card` | `sensor.opengym_effort` |
 
 ### Muscle recovery
 
@@ -217,6 +219,26 @@ fatigue_recovering_color: "#f59e0b"
 fatigue_fatigued_color: "#ef4444"
 ```
 
+### Effort
+
+How close to failure you train, as on openGym's Effort card: the average RPE, the share of sets at RPE 7 or harder, a week-by-week line and where your sets land (RPE 10, 9, 8, 7 and 6 or lower). It uses openGym's own rules: a set counts with its logged RPE or RIR, and when fewer than a quarter of your sets are rated, the effort is estimated from your weights against your best set of the last 90 days. Weeks with fewer than two sets are left out.
+
+```yaml
+type: custom:opengym-effort-card
+entity: sensor.opengym_effort
+period: 90d             # 30d | 90d | 1y | all
+show_periods: true      # the period switch
+show_chart: true        # week by week
+show_distribution: true # where the sets land
+# Own colours (any CSS colour). Leave them out for shades of the accent colour.
+rpe10_color: "#ef4444"
+rpe9_color: "#f97316"
+rpe8_color: "#facc15"
+rpe7_color: "#22d3ee"
+rpe6_color: "#475569"   # RPE 6 or lower
+line_color: ""          # week-by-week line; empty = the RPE 10 colour
+```
+
 ## Options for every card
 
 | Option | Default | Description |
@@ -227,6 +249,7 @@ fatigue_fatigued_color: "#ef4444"
 
 ## Changelog
 
+- **1.5.0**: Effort card and `sensor.opengym_effort`, as in openGym: average RPE per period (30d, 90d, 1Y, All), week by week and the RPE 10/9/8/7/≤6 distribution, with own colours per RPE.
 - **1.4.0**: Planned sets per week from your plan in the muscle map card (`muscle_planned` attribute), and own colours per mode: a low/high range for Sets and Planned, floor/full for Strength and ready/recovering/fatigued for Fatigue.
 - **1.3.0**: sets per muscle as in openGym: Week, 30d, 90d and All (per week), with a period switch in the muscle map card and a `muscle_sets` attribute.
 - **1.2.0**: retained muscle strength as in openGym, as a `muscle_strength` attribute and a Strength mode in the muscle map card.
