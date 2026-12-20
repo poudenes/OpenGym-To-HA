@@ -568,6 +568,21 @@ def profile(state: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+KEY_LIFTS_MAX = 6
+
+
+def key_lifts(state: Mapping[str, Any]) -> list[str]:
+    """openGym's key lifts (lib/key-lifts.ts): unique exercise ids, at most six."""
+    out: list[str] = []
+    raw = state.get("keyLifts")
+    for ex_id in raw if isinstance(raw, list) else []:
+        if isinstance(ex_id, str) and ex_id and ex_id not in out:
+            out.append(ex_id)
+            if len(out) >= KEY_LIFTS_MAX:
+                break
+    return out
+
+
 def normalize_state(
     state: Mapping[str, Any],
     library_records: Iterable[Mapping[str, Any]],
@@ -603,6 +618,7 @@ def normalize_state(
         "set_log": set_log(state.get("workouts") or [], records),
         "planned_sets": planned_sets(state, records, names),
         "effort_log": effort_log(state.get("workouts") or [], records, weights_in_lb),
+        "key_lifts": key_lifts(state),
         "workouts": workouts,
         "templates": build_templates(library, state.get("customEx") or [], names, timed, used),
         "routines": routines,
@@ -770,6 +786,7 @@ def compute(
     first_weekday: int = 1,
     planned: Mapping[str, Any] | None = None,
     effort: list[dict[str, Any]] | None = None,
+    key_lift_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Compute everything the entities need from the full workout history.
 
@@ -865,7 +882,7 @@ def compute(
         "weekly_volume": _weekly_volume(weekly, templates, units, now),
         "weekly_distance": _weekly_distance(weekly, units, now),
         "effort": effort_summary(effort or [], now.timestamp() * 1000, first_weekday),
-        "exercises": _exercises(parsed, templates, units),
+        "exercises": _exercises(parsed, templates, units, key_lift_ids or []),
         "workout_ids": [w["id"] for w, _dt in parsed],
         "next_workout": _next_workout(last, routines, schedule or {}, today),
         "last_workout_heart_rate": (last.get("heart_rate") or {}) if last else {},
@@ -1013,7 +1030,53 @@ def _weekly_distance(weekly, units: Units, now: datetime) -> dict[str, Any]:
     }
 
 
-def _exercises(parsed, templates, units: Units) -> dict[str, dict[str, Any]]:
+E1RM_REP_CAP = 12  # openGym lib/onerm.ts REP_CAP
+
+
+def _e1rm(weight_kg: float | None, reps: int | None) -> float | None:
+    """openGym's estimate1RM with the default Epley formula; None past the rep cap."""
+    if not weight_kg or weight_kg <= 0 or not reps or reps < 1 or reps > E1RM_REP_CAP:
+        return None
+    return weight_kg if reps == 1 else weight_kg * (1 + reps / 30)
+
+
+def exercise_progress(parsed, units: Units) -> dict[str, list[dict[str, Any]]]:
+    """Per exercise, one point per workout (oldest first), as openGym's Exercise progress.
+
+    ``w``/``r``: the top set (heaviest, more reps on a tie; the most reps when the exercise was
+    never loaded), ``e1rm``: best Epley estimate (reps 1..12), ``rpe``: average logged effort,
+    ``max_reps``: most reps in one set. Warm-ups and drops are left out, like openGym does.
+    """
+    out: dict[str, list[dict[str, Any]]] = {}
+    for w, dt in reversed(parsed):  # oldest first
+        per: dict[str, list[dict[str, Any]]] = {}
+        for ex in w["exercises"]:
+            rows = [s for s in ex["sets"] if s.get("type") not in ("warmup", "dropset") and (s.get("reps") or 0) > 0]
+            if rows:
+                per.setdefault(ex["title"].lower(), []).extend(rows)
+        for key, rows in per.items():
+            top = None
+            for s in rows:
+                wkg, reps = s.get("weight_kg") or 0, s.get("reps") or 0
+                if top is None or wkg > (top.get("weight_kg") or 0) or (wkg == (top.get("weight_kg") or 0) and reps > (top.get("reps") or 0)):
+                    top = s
+            e1 = max((v for s in rows if (v := _e1rm(s.get("weight_kg"), s.get("reps"))) is not None), default=None)
+            rpes = [s["rpe"] for s in rows if s.get("rpe") is not None]
+            out.setdefault(key, []).append(
+                {
+                    "date": w.get("date") or dt.date().isoformat(),
+                    "w": units.weight(top.get("weight_kg")) if top.get("weight_kg") else None,
+                    "r": top.get("reps"),
+                    "e1rm": units.weight(e1, 1) if e1 else None,
+                    "rpe": round(sum(rpes) / len(rpes), 1) if rpes else None,
+                    "max_reps": max(s.get("reps") or 0 for s in rows),
+                    "sets": len(rows),
+                }
+            )
+    return out
+
+
+def _exercises(parsed, templates, units: Units, key_lift_ids: list[str] | None = None) -> dict[str, dict[str, Any]]:
     """Per exercise: latest session plus all-time records."""
     out: dict[str, dict[str, Any]] = {}
     prs: dict[str, dict[str, Any]] = {}
@@ -1064,8 +1127,13 @@ def _exercises(parsed, templates, units: Units) -> dict[str, dict[str, Any]]:
                 "has_weight": bool(weights),
                 "has_distance": bool(dist_m),
             }
+    progress = exercise_progress(parsed, units)
+    keys = list(key_lift_ids or [])
     for key, item in out.items():
         item["sessions"] = sessions.get(key, 0)
+        item["progress"] = progress.get(key, [])
+        tid = item.get("exercise_template_id")
+        item["key_lift"] = keys.index(tid) + 1 if tid in keys else None
         item["pr_dates"] = sorted(pr_dates.get(key, []))
         pr = prs.get(key)
         if pr and item["has_weight"]:
