@@ -95,7 +95,7 @@ SENSORS: tuple[OpenGymSensorDescription, ...] = (
         icon="mdi:arm-flex",
         value=lambda d: ", ".join((d.get("muscle_groups") or {}).get("last_workout_primary_groups") or []) or "No data",
         attrs=lambda d: {**(d.get("muscle_groups") or {}), "body": (d.get("profile") or {}).get("body", "male")},
-        unrecorded=frozenset({"muscle_load", "muscle_load_exercises", "muscle_fatigue"}),
+        unrecorded=frozenset({"muscle_load", "muscle_load_exercises", "muscle_fatigue", "muscle_strength"}),
     ),
     OpenGymSensorDescription(
         key="weekly_muscle_volume",

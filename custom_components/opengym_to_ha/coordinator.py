@@ -146,7 +146,7 @@ class OpenGymCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         force = self._force_full
         self._force_full = False
         # A model stored by an older version lacks newer keys: rebuild it once.
-        same = not force and "fatigue_events" in (self._db.get("model") or {}) and rev.get("rev") == self._db.get("rev") and rev.get("wid") == self._db.get("wid")
+        same = not force and "last_trained" in (self._db.get("model") or {}) and rev.get("rev") == self._db.get("rev") and rev.get("wid") == self._db.get("wid")
         unknown = self._db.get("model", {}).get("unknown_exercise_ids") or []
         library_changed = await self._refresh_library(force, unknown if same else [])
         if same and not library_changed:
@@ -242,6 +242,7 @@ class OpenGymCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             dt_util.get_default_time_zone(),
             schedule=model.get("schedule") or {},
             fatigue_events=model.get("fatigue_events") or [],
+            last_trained_ms=model.get("last_trained") or {},
         )
         data["profile"] = self.profile
         data["sync"] = {
