@@ -9,7 +9,7 @@
  *   custom:opengym-muscle-map-card
  * Bundled with the openGym to HA integration: https://github.com/poudenes/OpenGym-To-HA
  */
-const VERSION = "1.1.0";
+const VERSION = "1.1.1";
 
 /* ------------------------------------------------------------------ helpers */
 

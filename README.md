@@ -213,6 +213,7 @@ show_details: true
 
 ## Changelog
 
+- **1.1.1**: muscle fatigue now uses the curated muscle data that openGym keeps beside its exercise library (for example the deadlift also loads quads, adductors and abs), so the values match the openGym portal.
 - **1.1.0**: muscle fatigue as in openGym, as a `muscle_fatigue` attribute and a Fatigue mode in the muscle map card.
 - **1.0.0**: first complete release. Sensors, binary sensors, calendar, resync button, long-term statistics, actions, the `opengym_to_ha_workout_added` event, diagnostics and six dashboard cards, with English and Dutch translations.
 
@@ -222,7 +223,7 @@ show_details: true
 
 - **Sets:** only completed sets (`done`) count. Warm-ups (`phase: "warmup"` or `warmup: true`) are not working sets; failure sets and dropsets are. Every drop of a dropset becomes its own set, like in Hevy. Cardio sets with minutes and a speed get a distance (minutes × speed, in your openGym speed unit).
 - **Muscles:** openGym's muscle names are translated to Hevy's 17 muscle groups (table `OPENGYM_MUSCLE_MAP` in `const.py`). Custom exercises use their body part. Unknown names count as *other* and are logged once at debug level.
-- **Exercise library:** read from openGym's web app and cached; checked once a day for a new version. If it cannot be read, a bundled snapshot of the [exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset) metadata (MIT) is used.
+- **Exercise library:** read from openGym's web app and cached; checked once a day for a new version. openGym's curated muscle data per exercise (`primaries`, `secondaries`, `muscleWeights`), which sits in the same file, is merged over the records just as the web app does. If it cannot be read, a bundled snapshot of the [exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset) metadata (MIT) is used.
 - **Next workout:** taken from your openGym schedule in this order: the day plan for today, the queue, the rotation, the weekly plan, and only then the routine after your last workout.
 - **Imported Hevy data** has no set types, so old warm-ups from a Hevy import count as working sets.
 

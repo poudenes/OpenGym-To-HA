@@ -39,7 +39,7 @@ from .processing import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-LIBRARY_FIELDS_VERSION = 2  # 2: primaries, secondaries and muscleWeights (for muscle fatigue)
+LIBRARY_FIELDS_VERSION = 3  # 2: primaries, secondaries and muscleWeights; 3: openGym's curated muscle overrides
 
 SCHEDULE_KEYS = ("dayPlan", "queue", "rotation", "week", "scheduleMode")
 MAX_RATE_LIMIT_WAIT = 60  # seconds
