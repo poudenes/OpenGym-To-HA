@@ -30,6 +30,7 @@ from .const import (
     OPENGYM_BODY_PART_MAP,
     OPENGYM_MUSCLE_MAP,
 )
+from .fatigue import fatigue_by_group, muscle_fatigue, workout_stimuli
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -584,7 +585,9 @@ def normalize_state(
         if isinstance(e, Mapping) and any(isinstance(s, Mapping) and s.get("sec") is not None for s in e.get("sets") or [])
     }
     routines = [r for raw in raw_routines if (r := normalize_routine(raw, names))]
+    records = {**library, **{str(c["id"]): c for c in state.get("customEx") or [] if isinstance(c, Mapping) and c.get("id")}}
     return {
+        "fatigue_events": workout_stimuli(state.get("workouts") or [], records, weights_in_lb),
         "workouts": workouts,
         "templates": build_templates(library, state.get("customEx") or [], names, timed, used),
         "routines": routines,
@@ -746,6 +749,7 @@ def compute(
     tz: tzinfo,
     workout_count: int | None = None,
     schedule: Mapping[str, Any] | None = None,
+    fatigue_events: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Compute everything the entities need from the full workout history.
 
@@ -825,7 +829,10 @@ def compute(
         "current_streak": current_streak(dates, today),
         "workout_dates": sorted(d.isoformat() for d in dates),
         "workout_summaries": summaries,
-        "muscle_groups": _muscle_groups(parsed, templates, now),
+        "muscle_groups": {
+            **_muscle_groups(parsed, templates, now),
+            "muscle_fatigue": fatigue_by_group(muscle_fatigue(fatigue_events or [], now.timestamp() * 1000)),
+        },
         "weekly_volume": _weekly_volume(weekly, templates, units, now),
         "weekly_distance": _weekly_distance(weekly, units, now),
         "exercises": _exercises(parsed, templates, units),

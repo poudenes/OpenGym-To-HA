@@ -39,6 +39,7 @@ from .processing import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+LIBRARY_FIELDS_VERSION = 2  # 2: primaries, secondaries and muscleWeights (for muscle fatigue)
 
 SCHEDULE_KEYS = ("dayPlan", "queue", "rotation", "week", "scheduleMode")
 MAX_RATE_LIMIT_WAIT = 60  # seconds
@@ -114,6 +115,8 @@ class OpenGymCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _refresh_library(self, force: bool, unknown_ids: list[str]) -> bool:
         """Keep the exercise bundle cached; download again when its hash changed. Returns True when it changed."""
         cached = self._db.get("library") or {}
+        # Read the bundle again when a newer version keeps more fields of each exercise.
+        force = force or (bool(cached.get("records")) and cached.get("fields") != LIBRARY_FIELDS_VERSION)
         if not force and cached.get("records") and not unknown_ids and not self._due("library_checked_at", LIBRARY_REFRESH_HOURS):
             return False
         if unknown_ids and not force and cached.get("records") and not self._due("library_checked_at", 1):
@@ -133,7 +136,7 @@ class OpenGymCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
             name, records = "snapshot", await self.hass.async_add_executor_job(load_snapshot)
             _LOGGER.warning("openGym: exercise library unavailable (%s); using the bundled snapshot", err)
-        self._db["library"] = {"name": name, "records": records}
+        self._db["library"] = {"name": name, "records": records, "fields": LIBRARY_FIELDS_VERSION}
         return True
 
     async def _fetch(self) -> bool:
@@ -142,7 +145,8 @@ class OpenGymCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._db["last_sync"] = dt_util.utcnow().isoformat()
         force = self._force_full
         self._force_full = False
-        same = not force and self._db.get("model") and rev.get("rev") == self._db.get("rev") and rev.get("wid") == self._db.get("wid")
+        # A model stored by an older version lacks newer keys: rebuild it once.
+        same = not force and "fatigue_events" in (self._db.get("model") or {}) and rev.get("rev") == self._db.get("rev") and rev.get("wid") == self._db.get("wid")
         unknown = self._db.get("model", {}).get("unknown_exercise_ids") or []
         library_changed = await self._refresh_library(force, unknown if same else [])
         if same and not library_changed:
@@ -237,6 +241,7 @@ class OpenGymCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             now,
             dt_util.get_default_time_zone(),
             schedule=model.get("schedule") or {},
+            fatigue_events=model.get("fatigue_events") or [],
         )
         data["profile"] = self.profile
         data["sync"] = {
