@@ -111,6 +111,9 @@ async def test_card_defaults_from_profile(hass: HomeAssistant, mock_full_api) ->
     assert set(sets) == {"week", "30d", "90d", "all"}
     assert set(sets["all"]) == {"sets", "per_week", "total_sets", "workouts", "exercises"}
     planned = _state(hass, "sensor.opengym_muscle_group_summary").attributes["muscle_planned"]
+    effort = _state(hass, "sensor.opengym_effort")
+    assert set(effort.attributes["periods"]) == {"30d", "90d", "1y", "all"}
+    assert set(effort.attributes["periods"]["all"]["histogram"]) == {"10", "9", "8", "7", "6"}
     assert set(planned) == {"sets", "per_week", "total_sets", "sessions", "exercises"}
 
 

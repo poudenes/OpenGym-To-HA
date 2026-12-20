@@ -117,6 +117,21 @@ SENSORS: tuple[OpenGymSensorDescription, ...] = (
         attrs=lambda d: {k: v for k, v in (d.get("weekly_distance") or {}).items() if k != "total_distance"},
     ),
     OpenGymSensorDescription(
+        key="effort",
+        name="Effort",
+        icon="mdi:speedometer",
+        native_unit_of_measurement="RPE",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value=lambda d: ((d.get("effort") or {}).get("90d") or {}).get("average_rpe"),
+        attrs=lambda d: {
+            "period": "90d",
+            "hard_pct": ((d.get("effort") or {}).get("90d") or {}).get("hard_pct"),
+            "periods": d.get("effort") or {},
+        },
+        unrecorded=frozenset({"periods"}),
+    ),
+    OpenGymSensorDescription(
         key="next_workout",
         name="Next workout",
         icon="mdi:calendar-arrow-right",
