@@ -347,3 +347,68 @@ def fatigue_by_group(by_slug: Mapping[str, Mapping[str, Any]]) -> dict[str, dict
         if source in groups:
             groups[alias] = dict(groups[source])
     return groups
+
+
+# Strength: openGym's detraining curve (health-connect Tt). A muscle keeps full strength for two weeks
+# after it was last trained, then halves every four weeks, down to a floor of half.
+STRENGTH_FULL_MS = 14 * DAY_MS
+STRENGTH_HALF_LIFE_MS = 28 * DAY_MS
+STRENGTH_FLOOR = 0.5
+# openGym's colour steps (Stats STRENGTH_LEVELS): level 0 at the floor up to level 4 at full strength.
+STRENGTH_LEVELS = ((1.0, 4), (0.875, 3), (0.75, 2), (0.625, 1))
+
+
+def last_trained(raw_workouts: Iterable[Mapping[str, Any]], records: Mapping[str, Mapping[str, Any]]) -> dict[str, float]:
+    """Slug → epoch ms of the newest workout with a completed, non-warmup set that works it.
+
+    Does not depend on the current time, so the coordinator stores it with the model.
+    """
+    last: dict[str, float] = {}
+    for workout in raw_workouts:
+        if not isinstance(workout, Mapping) or (t := _start_ms(workout)) is None:
+            continue
+        for entry in workout.get("entries") or []:
+            if not isinstance(entry, Mapping):
+                continue
+            sets = entry.get("sets") or []
+            if not any(isinstance(s, Mapping) and s.get("done") is True and not _is_warmup(s) for s in sets):
+                continue
+            for slug in exercise_weights(records.get(str(entry.get("id") or ""))):
+                if slug in SLUGS and t > last.get(slug, float("-inf")):
+                    last[slug] = t
+    return last
+
+
+def strength_level(value: float) -> int:
+    for at, level in STRENGTH_LEVELS:
+        if value >= at:
+            return level
+    return 0
+
+
+def muscle_strength(last: Mapping[str, float], now_ms: float) -> dict[str, dict[str, Any]]:
+    """Slug → ``{strength, level, weeks_since}`` at ``now_ms`` (an untrained muscle sits at the floor)."""
+    result: dict[str, dict[str, Any]] = {}
+    for slug in SLUGS:
+        t = last.get(slug)
+        if t is None:
+            value, weeks = STRENGTH_FLOOR, None
+        else:
+            age = now_ms - t
+            value = 1.0 if age <= STRENGTH_FULL_MS else max(STRENGTH_FLOOR, 0.5 ** ((age - STRENGTH_FULL_MS) / STRENGTH_HALF_LIFE_MS))
+            weeks = max(0, math.floor(age / DAY_MS / 7))
+        result[slug] = {"strength": round(value, 3), "level": strength_level(value), "weeks_since": weeks}
+    return result
+
+
+def strength_by_group(by_slug: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Fold slugs into the cards' muscle groups: the slug with the most retained strength wins."""
+    groups: dict[str, dict[str, Any]] = {}
+    for slug, info in by_slug.items():
+        group = SLUG_GROUPS.get(slug)
+        if group and (group not in groups or info["strength"] > groups[group]["strength"]):
+            groups[group] = dict(info)
+    for alias, source in GROUP_ALIASES.items():
+        if source in groups:
+            groups[alias] = dict(groups[source])
+    return groups

@@ -9,8 +9,11 @@ from custom_components.opengym_to_ha.fatigue import (
     effort,
     exercise_weights,
     fatigue_by_group,
+    last_trained,
     muscle_fatigue,
+    muscle_strength,
     status,
+    strength_by_group,
     workout_stimuli,
 )
 
@@ -99,3 +102,32 @@ def test_library_muscle_fields_win() -> None:
     assert exercise_weights(deadlift) == {
         "gluteal": 1, "hamstring": 1, "lower-back": 1, "quadriceps": 0.4, "adductors": 0.4, "calves": 0.4, "abs": 0.4, "obliques": 0.4,
     }  # fmt: skip
+
+
+def test_last_trained_skips_warmups_and_open_sets() -> None:
+    done = [{"w": 60, "r": 8, "done": True}]
+    workouts = [
+        _workout(T0, done),
+        _workout(T0 + DAY_MS, [{"w": 20, "r": 10, "done": True, "warmup": True}]),  # warmup only
+        _workout(T0 + 2 * DAY_MS, [{"w": 60, "r": 8, "done": False}]),  # nothing completed
+    ]
+    last = last_trained(workouts, {"b1": BENCH})
+    assert last["chest"] == T0 and last["triceps"] == T0 and last["rear-delts"] == T0
+    assert "quadriceps" not in last
+
+
+def test_strength_detraining_curve() -> None:
+    """openGym Tt: full for 14 days, then 0.5^((age-14d)/28d), never below 0.5."""
+    last = {"chest": T0}
+    assert muscle_strength(last, T0 + 14 * DAY_MS)["chest"] == {"strength": 1.0, "level": 4, "weeks_since": 2}
+    assert muscle_strength(last, T0 + 28 * DAY_MS)["chest"]["strength"] == pytest.approx(0.5 ** 0.5, abs=1e-3)
+    assert muscle_strength(last, T0 + 28 * DAY_MS)["chest"]["level"] == 1  # 0.707: between 0.625 and 0.75
+    assert muscle_strength(last, T0 + 200 * DAY_MS)["chest"]["strength"] == 0.5
+    assert muscle_strength(last, T0)["quadriceps"] == {"strength": 0.5, "level": 0, "weeks_since": None}
+
+
+def test_strength_by_group_takes_best_slug() -> None:
+    slugs = muscle_strength({"front-delts": T0, "rear-delts": T0 - 60 * DAY_MS, "gluteal": T0}, T0)
+    groups = strength_by_group(slugs)
+    assert groups["shoulders"]["strength"] == 1.0
+    assert groups["abductors"] == groups["glutes"]

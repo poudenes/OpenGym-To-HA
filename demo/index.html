@@ -30,6 +30,7 @@
   <opengym-muscle-map-card id="map"></opengym-muscle-map-card>
   <opengym-muscle-map-card id="mapf"></opengym-muscle-map-card>
   <opengym-muscle-map-card id="fat"></opengym-muscle-map-card>
+  <opengym-muscle-map-card id="str"></opengym-muscle-map-card>
 </div>
 <script>
   // Minimal ha-icon stub using MDI paths for the demo only.
@@ -82,6 +83,7 @@
   const states = Object.fromEntries([
     ["sensor.opengym_muscle_group_summary", { state: "chest, shoulders, lats, biceps, triceps", last_updated: "x", attributes: {
       friendly_name: "openGym Muscle group summary", last_workout_date: iso(2),
+      muscle_strength: { chest: { strength: 1, level: 4, weeks_since: 0 }, triceps: { strength: 1, level: 4, weeks_since: 0 }, shoulders: { strength: 1, level: 4, weeks_since: 0 }, lats: { strength: 1, level: 4, weeks_since: 1 }, biceps: { strength: 1, level: 4, weeks_since: 1 }, forearms: { strength: 1, level: 4, weeks_since: 1 }, traps: { strength: 0.92, level: 3, weeks_since: 2 }, glutes: { strength: 1, level: 4, weeks_since: 0 }, abductors: { strength: 1, level: 4, weeks_since: 0 }, hamstrings: { strength: 1, level: 4, weeks_since: 0 }, lower_back: { strength: 1, level: 4, weeks_since: 0 }, calves: { strength: 0.84, level: 2, weeks_since: 3 }, quadriceps: { strength: 0.71, level: 1, weeks_since: 5 }, adductors: { strength: 0.62, level: 0, weeks_since: 6 }, abdominals: { strength: 0.5, level: 0, weeks_since: null }, upper_back: { strength: 0.5, level: 0, weeks_since: null } },
       muscle_fatigue: { chest: { fatigue: 0.6, status: "fatigued", ready_in_hours: 28, recovering_in_hours: 4 }, triceps: { fatigue: 0.4, status: "recovering", ready_in_hours: 14, recovering_in_hours: null }, shoulders: { fatigue: 0.28, status: "recovering", ready_in_hours: 5, recovering_in_hours: null }, lats: { fatigue: 0.34, status: "recovering", ready_in_hours: 10, recovering_in_hours: null }, biceps: { fatigue: 0.18, status: "ready", ready_in_hours: null, recovering_in_hours: null }, forearms: { fatigue: 0.25, status: "recovering", ready_in_hours: 1, recovering_in_hours: null }, traps: { fatigue: 0.28, status: "recovering", ready_in_hours: 4, recovering_in_hours: null }, glutes: { fatigue: 0.87, status: "fatigued", ready_in_hours: 95, recovering_in_hours: 48 }, abductors: { fatigue: 0.87, status: "fatigued", ready_in_hours: 95, recovering_in_hours: 48 }, hamstrings: { fatigue: 0.81, status: "fatigued", ready_in_hours: 84, recovering_in_hours: 40 }, lower_back: { fatigue: 0.7, status: "fatigued", ready_in_hours: 66, recovering_in_hours: 24 }, calves: { fatigue: 0.73, status: "fatigued", ready_in_hours: 70, recovering_in_hours: 28 }, quadriceps: { fatigue: 0.39, status: "recovering", ready_in_hours: 30, recovering_in_hours: null }, adductors: { fatigue: 0.38, status: "recovering", ready_in_hours: 29, recovering_in_hours: null }, abdominals: { fatigue: 0.11, status: "ready", ready_in_hours: null, recovering_in_hours: null }, upper_back: { fatigue: 0, status: "ready", ready_in_hours: null, recovering_in_hours: null } },
       last_workout_primary_groups: ["chest", "shoulders", "lats", "biceps", "triceps"],
       days_since_last: { abductors: 3, biceps: 2, calves: 3, chest: 2, forearms: 2, glutes: 3, hamstrings: 3, lats: 2, lower_back: 3, quadriceps: 3, shoulders: 2, traps: 6, triceps: 1, upper_back: 0, abdominals: 4 },
@@ -173,7 +175,7 @@
     for (const id of Object.keys(cards)) document.getElementById(id).hass = hass;
   }
   const cards = { rec: {}, vol: {}, prs: {}, act: {}, last: {} };
-  cards.map = {}; cards.mapf = { body: "female", title: "Muscle map (female)" }; cards.fat = { mode: "fatigue", title: "Muscle fatigue" };
+  cards.map = {}; cards.mapf = { body: "female", title: "Muscle map (female)" }; cards.fat = { mode: "fatigue", title: "Muscle fatigue" }; cards.str = { mode: "strength", title: "Muscle strength" };
   for (const [id, cfg] of Object.entries(cards)) { const el = document.getElementById(id); el.setConfig(cfg); el.hass = hass; }
   let mapPeriod = "7d";
   function setPeriod() {
