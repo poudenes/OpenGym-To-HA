@@ -9,7 +9,7 @@
  *   custom:opengym-muscle-map-card
  * Bundled with the openGym to HA integration: https://github.com/poudenes/OpenGym-To-HA
  */
-const VERSION = "1.6.0";
+const VERSION = "1.6.1";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -2269,6 +2269,7 @@ class OpenGymExerciseProgressCard extends OpenGymBaseCard {
       show_periods: true,
       show_sessions: true,
       sessions: 5,
+      show_start: true,       // on All: your first session under the recent ones
       line_color: "",         // empty = the accent colour
       rpe_color: "",          // the RPE tag in the session list; empty = openGym's gold
     };
@@ -2292,6 +2293,7 @@ class OpenGymExerciseProgressCard extends OpenGymBaseCard {
           { name: "show_periods", selector: { boolean: {} } },
           { name: "show_sessions", selector: { boolean: {} } },
           { name: "sessions", selector: { number: { min: 0, max: 20, mode: "box" } } },
+          { name: "show_start", selector: { boolean: {} } },
         ] },
         { type: "expandable", name: "", title: "Colours and accounts", schema: [
           { type: "grid", name: "", schema: [
@@ -2305,7 +2307,7 @@ class OpenGymExerciseProgressCard extends OpenGymBaseCard {
       computeLabel: (s) => ({
         title: "Title", exercise: "Open on exercise (optional)", chart: "Chart", period: "Period",
         show_header: "Show header", show_picker: "Show the exercise picker", show_charts: "Show the chart switch",
-        show_periods: "Show the period switch", show_sessions: "Show recent sessions", sessions: "Recent sessions",
+        show_periods: "Show the period switch", show_sessions: "Show recent sessions", sessions: "Recent sessions", show_start: "Show your first session on All",
         line_color: "Line colour", rpe_color: "RPE tag colour",
         account_entity: "Account (any openGym sensor of the person, for several accounts)", entity_prefix: "Entity prefix",
       })[s.name],
@@ -2462,10 +2464,13 @@ class OpenGymExerciseProgressCard extends OpenGymBaseCard {
     const n = Math.max(0, Number(c.sessions ?? 5));
     if (c.show_sessions !== false && n) {
       const tag = c.rpe_color || "var(--og-gold)";
-      rows = `<div class="rows">${prog.slice(-n).reverse().map((p) => `
-        <div class="row"><span class="d">${esc(new Date(p.t).toLocaleDateString(this._locale, { weekday: "short", day: "numeric", month: "short" }))}</span>
+      const row = (p, start) => `
+        <div class="row${start ? " start" : ""}"><span class="d">${esc(new Date(p.t).toLocaleDateString(this._locale, { weekday: "short", day: "numeric", month: "short", ...(start ? { year: "numeric" } : {}) }))}${start ? ` <span class="tag">Start</span>` : ""}</span>
           <b>${p.w ? `${this._num(p.w, 2)}×${p.r}` : `${p.max_reps} reps`}</b>
-          <span class="rpe">${p.rpe != null ? `<i style="background:${esc(tag)}"></i>RPE ${this._num(p.rpe, 1)}` : ""}</span></div>`).join("")}</div>`;
+          <span class="rpe">${p.rpe != null ? `<i style="background:${esc(tag)}"></i>RPE ${this._num(p.rpe, 1)}` : ""}</span></div>`;
+      // On All, the very first session closes the list under a divider: where you started next to where you are.
+      const first = per[0] === "all" && c.show_start !== false && prog.length > n ? row(prog[0], true) : "";
+      rows = `<div class="rows">${prog.slice(-n).reverse().map((p) => row(p, false)).join("")}${first}</div>`;
     }
     return `${this._header(icon, c.title, c.show_picker === false ? esc(a.exercise || "") : "")}${picker}${chips}${chartTabs}${periodTabs}${graph}<div class="cap">${caption}</div>${rows}`;
   }
@@ -2511,6 +2516,8 @@ class OpenGymExerciseProgressCard extends OpenGymBaseCard {
       .rows { margin-top: 10px; }
       .row { display: grid; grid-template-columns: 1fr auto 80px; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--hc-line); font-size: 13px; }
       .row .d { color: var(--hc-muted); }
+      .row.start { margin-top: 6px; border-top: 2px solid var(--hc-line); padding-top: 12px; }
+      .row .tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 650; color: var(--hc-accent); background: color-mix(in srgb, var(--hc-accent) 16%, transparent); }
       .row b { font-weight: 650; font-variant-numeric: tabular-nums; }
       .row .rpe { font-size: 12px; color: var(--hc-muted); text-align: right; white-space: nowrap; }
       .row .rpe i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
