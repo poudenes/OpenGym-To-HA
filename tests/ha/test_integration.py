@@ -67,6 +67,7 @@ async def test_entities_from_full_state(hass: HomeAssistant, mock_full_api) -> N
 
     bench = _state(hass, "sensor.opengym_bench_press")
     assert bench.attributes["personal_record_weight"] == 60
+    assert bench.attributes["progress"][-1]["w"] == 60 and "e1rm" in bench.attributes["progress"][-1]
     assert bench.attributes["muscle_group"] == "chest"
     assert bench.attributes["pr_dates"] == ["2026-12-01T08:00:00.000500+00:00"]
     assert bench.attributes["opengym_entry"] == entry.entry_id

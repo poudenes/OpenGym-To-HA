@@ -226,7 +226,7 @@ class OpenGymExerciseSensor(OpenGymEntity, SensorEntity):
     """Latest session and all-time records for one exercise."""
 
     _attr_icon = "mdi:weight-lifter"
-    _unrecorded_attributes = frozenset({"last_workout_sets"})
+    _unrecorded_attributes = frozenset({"last_workout_sets", "progress"})
 
     def __init__(self, coordinator: OpenGymCoordinator, key: str) -> None:
         super().__init__(coordinator, f"exercise_{exercise_slug(key)}")

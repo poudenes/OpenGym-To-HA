@@ -63,7 +63,7 @@ The entities mirror [Hevy to HA](https://github.com/poudenes/Hevy-To-HA) with th
 | `sensor.opengym_next_workout` | Next routine from your openGym schedule | `source` (dayPlan, queue, rotation, week or fallback), `is_rest_day`, `days_until_next_workout`, `rotation_position`, `exercises_preview` |
 | `sensor.opengym_days_until_next_workout` | 0 on a training day | `is_rest_day`, `source` |
 | `sensor.opengym_last_body_measurement` | Date of the last body entry | `history` |
-| `sensor.opengym_<exercise>` | Best set of the last session | `personal_record_weight`, `estimated_1rm`, `pr_dates`, `muscle_group`, `equipment`, … |
+| `sensor.opengym_<exercise>` | Best set of the last session | `personal_record_weight`, `estimated_1rm`, `pr_dates`, `muscle_group`, `equipment`, `progress` (per workout: top set, estimated 1RM, RPE, max reps), `key_lift`, … |
 | `sensor.opengym_body_weight`, `sensor.opengym_body_fat`, `sensor.opengym_waist`, … | One sensor per body field you ever logged, including blood pressure and resting pulse | `previous_value`, `change`, `history` |
 | `binary_sensor.opengym_worked_out_today` / `_this_week` | | |
 | `calendar.opengym_workouts` | Every workout with its exercises | |
@@ -105,6 +105,7 @@ The cards are registered automatically. Add them through **Add card** (search fo
 | **Last workout** | `custom:opengym-last-workout-card` | `sensor.opengym_last_workout_summary` (+ history and next workout) |
 | **Muscle map** | `custom:opengym-muscle-map-card` | `sensor.opengym_muscle_group_summary` |
 | **Effort** | `custom:opengym-effort-card` | `sensor.opengym_effort` |
+| **Exercise progress** | `custom:opengym-exercise-progress-card` | the `progress` attribute of every `sensor.opengym_*` exercise sensor |
 
 ### Muscle recovery
 
@@ -239,6 +240,24 @@ rpe6_color: "#475569"   # RPE 6 or lower
 line_color: ""          # week-by-week line; empty = the RPE 10 colour
 ```
 
+### Exercise progress
+
+Progress per exercise, as openGym's Exercise progress card. Pick the exercise in the card: your openGym key lifts come first (also as chips), then the heaviest. Switch between **Top set** (a fuller dot means a harder session), **Est. 1RM** (Epley, up to 12 reps), **Effort** (average RPE per workout, from 3 rated workouts) and **Max reps**, over 1M, 3M, 1Y or All. Below the chart are your last sessions with their RPE. Warm-ups and drops are left out, as in openGym.
+
+```yaml
+type: custom:opengym-exercise-progress-card
+exercise: sensor.opengym_lateral_raise_dumbbell  # optional: open on this exercise (sensor or name)
+chart: top              # top | e1rm | effort | max
+period: all             # 1m | 3m | 1y | all
+show_picker: true
+show_charts: true
+show_periods: true
+show_sessions: true
+sessions: 5
+line_color: ""          # empty = the accent colour
+rpe_color: ""           # the RPE dot in the session list; empty = openGym's gold
+```
+
 ## Options for every card
 
 | Option | Default | Description |
@@ -249,6 +268,7 @@ line_color: ""          # week-by-week line; empty = the RPE 10 colour
 
 ## Changelog
 
+- **1.6.0**: Exercise progress card, as in openGym: an exercise picker with your key lifts first, Top set / Est. 1RM / Effort / Max reps over 1M, 3M, 1Y or All, and the last sessions with RPE. Exercise sensors get `progress` and `key_lift` attributes.
 - **1.5.0**: Effort card and `sensor.opengym_effort`, as in openGym: average RPE per period (30d, 90d, 1Y, All), week by week and the RPE 10/9/8/7/≤6 distribution, with own colours per RPE.
 - **1.4.0**: Planned sets per week from your plan in the muscle map card (`muscle_planned` attribute), and own colours per mode: a low/high range for Sets and Planned, floor/full for Strength and ready/recovering/fatigued for Fatigue.
 - **1.3.0**: sets per muscle as in openGym: Week, 30d, 90d and All (per week), with a period switch in the muscle map card and a `muscle_sets` attribute.

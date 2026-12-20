@@ -9,7 +9,7 @@
  *   custom:opengym-muscle-map-card
  * Bundled with the openGym to HA integration: https://github.com/poudenes/OpenGym-To-HA
  */
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -2249,6 +2249,276 @@ class OpenGymEffortCard extends OpenGymBaseCard {
   }
 }
 
+/* =================================================== EXERCISE PROGRESS CARD */
+
+const PROGRESS_PERIODS = [["1m", "1M", 30], ["3m", "3M", 91], ["1y", "1Y", 365], ["all", "All", 0]];
+const PROGRESS_CHARTS = [["top", "Top set"], ["e1rm", "Est. 1RM"], ["effort", "Effort"], ["max", "Max reps"]];
+
+class OpenGymExerciseProgressCard extends OpenGymBaseCard {
+  static get defaults() {
+    return {
+      title: "Exercise progress",
+      entity_prefix: "sensor.opengym_",
+      account_entity: "",
+      exercise: "",           // exercise sensor or name to open on; empty = your first key lift, else the heaviest
+      chart: "top",           // top | e1rm | effort | max
+      period: "all",          // 1m | 3m | 1y | all
+      show_header: true,
+      show_picker: true,
+      show_charts: true,
+      show_periods: true,
+      show_sessions: true,
+      sessions: 5,
+      line_color: "",         // empty = the accent colour
+      rpe_color: "",          // the RPE tag in the session list; empty = openGym's gold
+    };
+  }
+
+  static getStubConfig() { return {}; }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        { name: "title", selector: { text: {} } },
+        { name: "exercise", selector: { entity: { domain: "sensor" } } },
+        { type: "grid", name: "", schema: [
+          { name: "chart", selector: { select: { mode: "dropdown", options: PROGRESS_CHARTS.map(([value, label]) => ({ value, label })) } } },
+          { name: "period", selector: { select: { mode: "dropdown", options: PROGRESS_PERIODS.map(([value, label]) => ({ value, label })) } } },
+        ] },
+        { type: "grid", name: "", schema: [
+          { name: "show_header", selector: { boolean: {} } },
+          { name: "show_picker", selector: { boolean: {} } },
+          { name: "show_charts", selector: { boolean: {} } },
+          { name: "show_periods", selector: { boolean: {} } },
+          { name: "show_sessions", selector: { boolean: {} } },
+          { name: "sessions", selector: { number: { min: 0, max: 20, mode: "box" } } },
+        ] },
+        { type: "expandable", name: "", title: "Colours and accounts", schema: [
+          { type: "grid", name: "", schema: [
+            { name: "line_color", selector: { text: {} } },
+            { name: "rpe_color", selector: { text: {} } },
+          ] },
+          { name: "account_entity", selector: { entity: { domain: "sensor" } } },
+          { name: "entity_prefix", selector: { text: {} } },
+        ] },
+      ],
+      computeLabel: (s) => ({
+        title: "Title", exercise: "Open on exercise (optional)", chart: "Chart", period: "Period",
+        show_header: "Show header", show_picker: "Show the exercise picker", show_charts: "Show the chart switch",
+        show_periods: "Show the period switch", show_sessions: "Show recent sessions", sessions: "Recent sessions",
+        line_color: "Line colour", rpe_color: "RPE tag colour",
+        account_entity: "Account (any openGym sensor of the person, for several accounts)", entity_prefix: "Entity prefix",
+      })[s.name],
+    };
+  }
+
+  _entities() {
+    const prefix = this._config.entity_prefix || "sensor.opengym_";
+    const entry = this._config.account_entity ? this._hass.states[this._config.account_entity]?.attributes.opengym_entry : null;
+    return Object.keys(this._hass.states).filter((e) => {
+      const a = this._hass.states[e].attributes;
+      if (entry ? a.opengym_entry !== entry : !e.startsWith(prefix)) return false;
+      return Array.isArray(a.progress) && a.progress.length > 0;
+    });
+  }
+
+  /** Key lifts first (in your openGym order), then heaviest first, as openGym's picker. */
+  _ordered(ents) {
+    const cur = (e) => { const p = this._hass.states[e].attributes.progress; const l = p[p.length - 1]; return l.w || l.max_reps || 0; };
+    const name = (e) => this._hass.states[e].attributes.exercise || e;
+    return ents.sort((a, b) => {
+      const ka = this._hass.states[a].attributes.key_lift || 99, kb = this._hass.states[b].attributes.key_lift || 99;
+      return ka - kb || cur(b) - cur(a) || name(a).localeCompare(name(b));
+    });
+  }
+
+  _signature() {
+    const ents = this._entities();
+    return ents.map((e) => e + this._hass.states[e].last_updated).join("|") + `|${this._ex || ""}|${this._chartPick || ""}|${this._period || ""}`;
+  }
+
+  _current(ents) {
+    if (this._ex && ents.includes(this._ex)) return this._ex;
+    const want = String(this._config.exercise || "").toLowerCase();
+    if (want) {
+      const hit = ents.find((e) => e === want || String(this._hass.states[e].attributes.exercise || "").toLowerCase() === want);
+      if (hit) return hit;
+    }
+    return ents[0];
+  }
+
+  _axis(lo, hi) {
+    const span = hi - lo || Math.abs(hi) || 1;
+    const raw = span / 4, mag = 10 ** Math.floor(Math.log10(raw));
+    const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) || raw;
+    const ticks = [];
+    for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) ticks.push(Math.round(v * 1000) / 1000);
+    return ticks;
+  }
+
+  _chart(pts, unit, dots) {
+    if (pts.length < 2) return `<div class="hint empty">A line needs two workouts in this period.</div>`;
+    const W = 320, H = 150, L = 34, R = 10, T = 10, B = 22;
+    const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+    let lo = Math.min(...pts.map((p) => p.y)), hi = Math.max(...pts.map((p) => p.y));
+    const pad = (hi - lo) * 0.12 || Math.max(1, hi * 0.1);
+    lo = Math.max(0, lo - pad); hi += pad;
+    const x = (t) => L + ((t - t0) / Math.max(1, t1 - t0)) * (W - L - R);
+    const y = (v) => T + (1 - (v - lo) / Math.max(1e-9, hi - lo)) * (H - T - B);
+    const line = this._config.line_color || "var(--hc-accent)";
+    const grid = this._axis(lo, hi).map((v) =>
+      `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="gl"/><text x="${L - 6}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end">${this._num(v, 1)}</text>`).join("");
+    const months = [];
+    const span = (t1 - t0) / DAY;
+    const step = span > 500 ? 3 : span > 200 ? 2 : 1;
+    if (span > 45) {
+      const d = new Date(t0); d.setDate(1); d.setMonth(d.getMonth() + 1); d.setHours(0, 0, 0, 0);
+      for (; d.getTime() <= t1; d.setMonth(d.getMonth() + step)) {
+        const xx = x(d.getTime());
+        months.push(`<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${T}" y2="${H - B}" class="gl v"/><text x="${xx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(d.toLocaleDateString(this._locale, { month: "short" }))}</text>`);
+      }
+    } else {
+      [pts[0], pts[pts.length - 1]].forEach((p, i) => months.push(`<text x="${x(p.t).toFixed(1)}" y="${H - 6}" text-anchor="${i ? "end" : "start"}">${esc(new Date(p.t).toLocaleDateString(this._locale, { day: "numeric", month: "short" }))}</text>`));
+    }
+    const xy = pts.map((p) => `${x(p.t).toFixed(1)},${y(p.y).toFixed(1)}`);
+    const last = pts[pts.length - 1];
+    const tip = (p) => `${esc(new Date(p.t).toLocaleDateString(this._locale, { day: "numeric", month: "short", year: "numeric" }))}: ${esc(p.label)}`;
+    // A fuller dot means less left in the tank (openGym: RIR 0 full, 4+ faint); unrated sessions get none.
+    const marks = dots ? pts.filter((p) => p.m != null).map((p) =>
+      `<circle cx="${x(p.t).toFixed(1)}" cy="${y(p.y).toFixed(1)}" r="${(3 + 4 * p.m).toFixed(1)}" fill="${esc(line)}" fill-opacity="${(0.25 + 0.75 * p.m).toFixed(2)}"/>`).join("") : "";
+    return `
+      <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Exercise progress (${esc(unit)})">
+        <defs><linearGradient id="epg" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stop-color="${esc(line)}" stop-opacity=".25"/><stop offset="1" stop-color="${esc(line)}" stop-opacity="0"/>
+        </linearGradient></defs>
+        ${months.join("")}${grid}
+        <polygon points="${x(t0).toFixed(1)},${H - B} ${xy.join(" ")} ${x(last.t).toFixed(1)},${H - B}" fill="url(#epg)"/>
+        <polyline points="${xy.join(" ")}" fill="none" stroke="${esc(line)}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+        ${marks}
+        ${dots && last.m != null ? "" : `<circle cx="${x(last.t).toFixed(1)}" cy="${y(last.y).toFixed(1)}" r="4.5" fill="${esc(line)}"/>`}
+        ${pts.map((p) => `<circle cx="${x(p.t).toFixed(1)}" cy="${y(p.y).toFixed(1)}" r="7" class="hit"><title>${tip(p)}</title></circle>`).join("")}
+      </svg>`;
+  }
+
+  _body() {
+    const c = this._config;
+    const icon = "mdi:chart-line";
+    const ents = this._ordered(this._entities());
+    if (!ents.length) return this._header(icon, c.title) + `<div class="empty">No exercise history yet. Update the openGym to HA integration to 1.6.0 or newer.</div>`;
+    const cur = this._current(ents);
+    const a = this._hass.states[cur].attributes;
+    const unit = a.weight_unit || "kg";
+    const prog = a.progress.map((p) => ({ ...p, t: Date.parse(`${p.date}T12:00:00`) }));
+    const loaded = prog.some((p) => p.w);
+    const rated = prog.filter((p) => p.rpe != null).length;
+    const charts = PROGRESS_CHARTS.filter(([k]) =>
+      k === "top" || (k === "e1rm" && prog.some((p) => p.e1rm)) || (k === "effort" && rated >= 3) || (k === "max" && loaded));
+    const want = this._chartPick || c.chart;
+    const chart = charts.some(([k]) => k === want) ? want : "top";
+    const per = PROGRESS_PERIODS.find(([k]) => k === (this._period || c.period)) || PROGRESS_PERIODS[3];
+    const from = per[2] ? Date.now() - per[2] * DAY : -Infinity;
+    const label = (e) => { const s = this._hass.states[e].attributes; const l = s.progress[s.progress.length - 1];
+      return `${s.exercise || e}${l.w ? ` · ${this._num(l.w, 2)} ${s.weight_unit || "kg"}` : l.max_reps ? ` · ${l.max_reps} reps` : ""}`; };
+
+    const picker = c.show_picker !== false ? `
+      <label class="pick"><span>Exercise</span>
+        <select data-ex>${ents.map((e) => `<option value="${esc(e)}"${e === cur ? " selected" : ""}>${esc(label(e))}</option>`).join("")}</select>
+      </label>` : "";
+    const keys = ents.filter((e) => this._hass.states[e].attributes.key_lift);
+    const chips = c.show_picker !== false && keys.length > 1 ? `<div class="chips">${keys.map((e) =>
+      `<button class="chip${e === cur ? " act" : ""}" data-key="${esc(e)}">${esc(this._hass.states[e].attributes.exercise || e)}</button>`).join("")}</div>` : "";
+    const chartTabs = c.show_charts !== false && charts.length > 1 ? `<div class="modes" role="tablist">${charts.map(([k, l]) =>
+      `<button role="tab" class="${k === chart ? "act" : ""}" data-chart="${k}">${l}</button>`).join("")}</div>` : "";
+    const periodTabs = c.show_periods !== false ? `<div class="modes wide" role="tablist">${PROGRESS_PERIODS.map(([k, l]) =>
+      `<button role="tab" class="${k === per[0] ? "act" : ""}" data-period="${k}">${l}</button>`).join("")}</div>` : "";
+
+    let pts, yUnit, caption, best;
+    const rpeTxt = (p) => (p.rpe != null ? ` · RPE ${this._num(p.rpe, 1)}` : "");
+    if (chart === "e1rm") {
+      pts = prog.filter((p) => p.e1rm).map((p) => ({ t: p.t, y: p.e1rm, label: `${this._num(p.e1rm, 1)} ${unit} (from ${this._num(p.w, 2)}×${p.r})` }));
+      yUnit = unit; best = Math.max(...pts.map((p) => p.y));
+      caption = `Estimated 1RM per workout (Epley) · Best: <b>${this._num(best, 1)} ${esc(unit)}</b>`;
+    } else if (chart === "effort") {
+      pts = prog.filter((p) => p.rpe != null).map((p) => ({ t: p.t, y: p.rpe, label: `RPE ${this._num(p.rpe, 1)}` }));
+      yUnit = "RPE"; caption = "Average RPE of the rated sets per workout · ↑ harder";
+    } else if (chart === "max") {
+      pts = prog.map((p) => ({ t: p.t, y: p.max_reps, label: `${p.max_reps} reps` }));
+      yUnit = "reps"; best = Math.max(...pts.map((p) => p.y));
+      caption = `Most reps in one set per workout · Best: <b>${best}</b>`;
+    } else if (loaded) {
+      pts = prog.filter((p) => p.w).map((p) => ({ t: p.t, y: p.w, m: p.rpe == null ? null : 1 - Math.min(4, Math.max(0, 10 - p.rpe)) / 4, label: `${this._num(p.w, 2)}×${p.r}${rpeTxt(p)}` }));
+      yUnit = unit; best = Math.max(...pts.map((p) => p.y));
+      caption = `Best set weight per workout · Best: <b>${this._num(best, 2)} ${esc(unit)}</b>`
+        + (rated ? `<div class="hint note">A fuller dot means less left in the tank. The same weight at a lower RPE is progress the line alone doesn't show.</div>` : "");
+    } else {
+      pts = prog.map((p) => ({ t: p.t, y: p.max_reps, m: p.rpe == null ? null : 1 - Math.min(4, Math.max(0, 10 - p.rpe)) / 4, label: `${p.max_reps} reps${rpeTxt(p)}` }));
+      yUnit = "reps"; best = Math.max(...pts.map((p) => p.y));
+      caption = `Most reps per workout · Best: <b>${best}</b>`;
+    }
+    const shown = pts.filter((p) => p.t >= from);
+    const graph = this._chart(shown, yUnit, chart === "top");
+
+    let rows = "";
+    const n = Math.max(0, Number(c.sessions ?? 5));
+    if (c.show_sessions !== false && n) {
+      const tag = c.rpe_color || "var(--og-gold)";
+      rows = `<div class="rows">${prog.slice(-n).reverse().map((p) => `
+        <div class="row"><span class="d">${esc(new Date(p.t).toLocaleDateString(this._locale, { weekday: "short", day: "numeric", month: "short" }))}</span>
+          <b>${p.w ? `${this._num(p.w, 2)}×${p.r}` : `${p.max_reps} reps`}</b>
+          <span class="rpe">${p.rpe != null ? `<i style="background:${esc(tag)}"></i>RPE ${this._num(p.rpe, 1)}` : ""}</span></div>`).join("")}</div>`;
+    }
+    return `${this._header(icon, c.title, c.show_picker === false ? esc(a.exercise || "") : "")}${picker}${chips}${chartTabs}${periodTabs}${graph}<div class="cap">${caption}</div>${rows}`;
+  }
+
+  _bind() {
+    const root = this.shadowRoot;
+    const redraw = () => { this._sig = null; this._update(true); };
+    root.querySelector("[data-ex]")?.addEventListener("change", (e) => { this._ex = e.target.value; redraw(); });
+    root.querySelectorAll("[data-key]").forEach((b) => b.addEventListener("click", () => { this._ex = b.dataset.key; redraw(); }));
+    root.querySelectorAll("[data-chart]").forEach((b) => b.addEventListener("click", () => { this._chartPick = b.dataset.chart; redraw(); }));
+    root.querySelectorAll("[data-period]").forEach((b) => b.addEventListener("click", () => { this._period = b.dataset.period; redraw(); }));
+    root.querySelector(".head-icon")?.addEventListener("click", () => {
+      const sel = root.querySelector("[data-ex]");
+      fireMoreInfo(this, sel ? sel.value : this._current(this._ordered(this._entities())));
+    });
+  }
+
+  static get css() {
+    return `
+      :host { --og-gold: #facc15; }
+      .head-icon { cursor: pointer; }
+      .pick { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; margin: -4px 0 10px; border-radius: 12px; background: var(--hc-track); }
+      .pick span { font-size: 12px; color: var(--hc-muted); }
+      .pick select { font: inherit; font-size: 15px; font-weight: 600; color: var(--hc-text); background: transparent; border: 0; padding: 0; outline: none; cursor: pointer; }
+      .pick option { color: initial; }
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+      .chip { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--hc-muted); box-shadow: inset 0 0 0 1px var(--hc-line); }
+      .chip.act { color: var(--hc-text); background: color-mix(in srgb, var(--hc-accent) 22%, transparent); box-shadow: inset 0 0 0 1px var(--hc-accent); }
+      .modes { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; margin: 0 6px 10px 0; border-radius: 999px; background: var(--hc-track); }
+      .modes.wide { display: flex; }
+      .modes.wide button { flex: 1; }
+      .modes button { padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--hc-muted); }
+      .modes button.act { color: var(--hc-text); background: var(--hc-surface); box-shadow: inset 0 0 0 1px var(--hc-line); }
+      .hint { font-size: 12px; color: var(--hc-muted); }
+      .note { margin-top: 4px; line-height: 1.4; }
+      .cap { font-size: 13px; color: var(--hc-muted); margin-top: 8px; }
+      .cap b { color: var(--hc-text); }
+      .chart { width: 100%; height: auto; display: block; overflow: visible; }
+      .chart text { font-size: 9.5px; fill: var(--hc-muted); font-variant-numeric: tabular-nums; }
+      .chart .gl { stroke: var(--hc-line); stroke-width: 1; }
+      .chart .gl.v { opacity: .6; }
+      .chart .hit { fill: transparent; }
+      .rows { margin-top: 10px; }
+      .row { display: grid; grid-template-columns: 1fr auto 80px; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--hc-line); font-size: 13px; }
+      .row .d { color: var(--hc-muted); }
+      .row b { font-weight: 650; font-variant-numeric: tabular-nums; }
+      .row .rpe { font-size: 12px; color: var(--hc-muted); text-align: right; white-space: nowrap; }
+      .row .rpe i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+      .empty { padding: 14px 0; color: var(--hc-muted); font-size: 13px; }
+    `;
+  }
+}
+
 /* --------------------------------------------------------------- register */
 
 const CARDS = [
@@ -2258,6 +2528,7 @@ const CARDS = [
   ["opengym-personal-records-card", OpenGymPersonalRecordsCard, "openGym Personal Records", "All personal records grouped by muscle, with estimated 1RM and filter chips."],
   ["opengym-activity-card", OpenGymActivityCard, "openGym Activity", "Streak, weekly goal, this week's sessions and a training heatmap."],
   ["opengym-effort-card", OpenGymEffortCard, "openGym Effort", "How close to failure you train: average RPE, week by week and where the sets land, as in openGym."],
+  ["opengym-exercise-progress-card", OpenGymExerciseProgressCard, "openGym Exercise Progress", "Progress per exercise as in openGym: top set, estimated 1RM, effort or max reps over time, with your key lifts first."],
   ["opengym-last-workout-card", OpenGymLastWorkoutCard, "openGym Last Workout", "Your last session with volume, duration, comparison, exercises and what's up next."],
 ];
 
