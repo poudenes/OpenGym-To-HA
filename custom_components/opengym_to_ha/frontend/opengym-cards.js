@@ -9,7 +9,7 @@
  *   custom:opengym-muscle-map-card
  * Bundled with the openGym to HA integration: https://github.com/poudenes/OpenGym-To-HA
  */
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -1578,7 +1578,7 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
       title: "Muscle map",
       body: "",  // empty = follow the body type set in openGym
       view: "both",
-      period: "7d",
+      period: "week",     // week | 30d | 90d | all (as in openGym; 30d, 90d and all are sets per week)
       mode: "sets",       // sets | fatigue | strength
       show_modes: true,   // Sets / Fatigue / Strength switch in the card
       target_sets: 0,
@@ -1608,7 +1608,8 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
             { value: "strength", label: "Strength (as in openGym)" },
           ] } } },
           { name: "period", selector: { select: { mode: "dropdown", options: [
-            { value: "7d", label: "Last 7 days" }, { value: "30d", label: "Last 30 days" },
+            { value: "week", label: "This week" }, { value: "30d", label: "30 days (per week)" },
+            { value: "90d", label: "90 days (per week)" }, { value: "all", label: "All time (per week)" },
           ] } } },
           { name: "target_sets", selector: { number: { min: 0, max: 100, mode: "box" } } },
         ] },
@@ -1632,7 +1633,7 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
 
   _signature() {
     const s = this._hass.states[this._config.entity];
-    return s ? s.last_updated + JSON.stringify(s.attributes.muscle_load || null) + JSON.stringify(s.attributes.muscle_fatigue || null) + JSON.stringify(s.attributes.muscle_strength || null) + (this._selected || "") + this._modeNow + !!this._hass.themes?.darkMode : "missing";
+    return s ? s.last_updated + JSON.stringify(s.attributes.muscle_load || null) + JSON.stringify(s.attributes.muscle_fatigue || null) + JSON.stringify(s.attributes.muscle_strength || null) + JSON.stringify(s.attributes.muscle_sets || null) + (this._period || "") + (this._selected || "") + this._modeNow + !!this._hass.themes?.darkMode : "missing";
   }
 
   /** The mode picked in the card wins over the configured one until the dashboard reloads. */
@@ -1670,9 +1671,27 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
     return h < 1 ? "ready within the hour" : h < 48 ? `ready in ~${Math.round(h)} h` : `ready in ~${Math.round(h / 24)} days`;
   }
 
+  /** The period picked in the card wins over the configured one; "7d" from older configs means this week. */
+  get _periodNow() {
+    const p = this._period || this._config.period;
+    const v = p === "7d" ? "week" : p;
+    return ["week", "30d", "90d", "all"].includes(v) ? v : "week";
+  }
+
+  _periodLabel(period) {
+    return { week: "This week", "30d": "Last 30 days", "90d": "Last 90 days", all: "All time", "7d": "Last 7 days" }[period] || period;
+  }
+
   _data() {
     const st = this._hass.states[this._config.entity];
     if (!st) return null;
+    const ms = st.attributes.muscle_sets;
+    if (ms) {
+      const period = this._periodNow;
+      const p = ms[period];
+      return { st, period, load: p || null, exercises: p?.exercises || {}, perWeek: !!p?.per_week };
+    }
+    // Older integration versions: rolling 7 or 30 days.
     const period = this._config.period === "30d" ? "30d" : "7d";
     const load = (st.attributes.muscle_load || {})[period] || null;
     const exercises = (st.attributes.muscle_load_exercises || {})[period] || {};
@@ -1714,7 +1733,7 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
         return `<path class="m${sel === g ? " sel" : ""} on" data-g="${g}" d="${path}" style="fill:${this._strengthFill(info)}"><title>${esc(titleCase(g))}: ${pct}% strength · ${esc(this._sinceTrained(info))}</title></path>`;
       }
       const v = sets[g] || 0;
-      return `<path class="m${sel === g ? " sel" : ""}${v ? " on" : ""}" data-g="${g}" d="${path}" style="fill:${this._fill(this._level(v, max))}"><title>${esc(titleCase(g))}: ${this._num(v, 1)} sets</title></path>`;
+      return `<path class="m${sel === g ? " sel" : ""}${v ? " on" : ""}" data-g="${g}" d="${path}" style="fill:${this._fill(this._level(v, max))}"><title>${esc(titleCase(g))}: ${this._num(v, 1)} sets${this._wk ? " per week" : ""}</title></path>`;
     }).join("");
     const lines = (MM_LINES[side] || []).map((d) => `<path class="ln" d="${tf(d)}"/>`).join("");
     const hair = female ? MM_HAIR[side] : null;
@@ -1839,7 +1858,9 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
     if (!d) return this._header("mdi:human", c.title) + this._missing(c.entity);
     if (this._modeNow === "fatigue") return this._bodyFatigue();
     if (this._modeNow === "strength") return this._bodyStrength();
-    const periodLabel = d.period === "30d" ? "Last 30 days" : "Last 7 days";
+    const periodLabel = this._periodLabel(d.period);
+    const wk = d.perWeek ? "/wk" : "";
+    this._wk = wk;
     if (!d.load) {
       return this._header("mdi:human", c.title, periodLabel) +
         `<div class="empty"><ha-icon icon="mdi:update"></ha-icon>Update the openGym to HA integration to show the muscle map</div>`;
@@ -1848,13 +1869,13 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
     const mapped = Object.entries(sets).filter(([g]) => MM_GROUPS_ON_MAP.has(g));
     const max = Math.max(0, ...mapped.map(([, v]) => v));
     const views = c.view === "front" ? ["front"] : c.view === "back" ? ["back"] : ["front", "back"];
-    const subtitle = `${periodLabel} · ${this._num(d.load.total_sets)} sets · ${this._num(d.load.workouts)} workouts`;
+    const subtitle = `${periodLabel} · ${this._num(d.load.total_sets, 1)} sets${wk} · ${this._num(d.load.workouts)} workouts`;
     const badge = `${mapped.length} muscles`;
 
     const legendMax = Number(c.target_sets) > 0 ? Number(c.target_sets) : max;
     const legend = c.show_legend !== false ? `
       <div class="legend">
-        <span>0</span><span class="grad" style="background:linear-gradient(90deg, ${this._fill(0.12)}, ${this._fill(0.55)}, ${this._fill(1)})"></span><span>${this._num(legendMax, 1)}${Number(c.target_sets) > 0 ? "+" : ""} sets</span>
+        <span>0</span><span class="grad" style="background:linear-gradient(90deg, ${this._fill(0.12)}, ${this._fill(0.55)}, ${this._fill(1)})"></span><span>${this._num(legendMax, 1)}${Number(c.target_sets) > 0 ? "+" : ""} sets${wk}</span>
       </div>` : "";
 
     const other = Object.entries(sets).filter(([g]) => !MM_GROUPS_ON_MAP.has(g));
@@ -1863,11 +1884,18 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
 
     return `
       ${this._header("mdi:human", c.title, subtitle, badge)}
-      ${this._modes()}
+      ${this._modes()}${this._periods(d)}
       <div class="figs n${views.length}">${views.map((v) => this._figure(v, sets, max)).join("")}</div>
       ${legend}
       ${c.show_details !== false ? this._details(d, sets, mapped) : ""}
       ${otherHtml}`;
+  }
+
+  /** Week / 30d / 90d / All, like openGym's period picker (only with an integration that sends muscle_sets). */
+  _periods(d) {
+    if (this._config.show_modes === false || !d.st.attributes.muscle_sets) return "";
+    const tab = (value, label) => `<button role="tab" class="${d.period === value ? "act" : ""}" data-period="${value}" aria-selected="${d.period === value}">${label}</button>`;
+    return `<div class="modes periods" role="tablist">${tab("week", "Week")}${tab("30d", "30d")}${tab("90d", "90d")}${tab("all", "All")}</div>`;
   }
 
   _details(d, sets, mapped) {
@@ -1885,11 +1913,11 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
         <div class="detail-h">
           <span class="dot" style="--c:var(--mm-color)"></span>
           <b>${esc(titleCase(g))}</b>
-          <span class="detail-v">${this._num(sets[g] || 0, 1)} sets</span>
+          <span class="detail-v">${this._num(sets[g] || 0, 1)} sets${d.perWeek ? " / week" : ""}</span>
           <button class="x" data-pick="" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button>
         </div>
         ${list.length ? list.map((e) => `
-          <div class="ex"><span>${esc(e.exercise)}${e.role === "secondary" ? ` <em>secondary</em>` : ""}</span><span>${this._num(e.sets)} sets</span></div>`).join("")
+          <div class="ex"><span>${esc(e.exercise)}${e.role === "secondary" ? ` <em>secondary</em>` : ""}</span><span>${this._num(e.sets, 1)} sets${d.perWeek ? "/wk" : ""}</span></div>`).join("")
           : `<div class="hint">Not trained in this period</div>`}
       </div>`;
   }
@@ -1904,6 +1932,12 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
     const root = this.shadowRoot;
     root.querySelectorAll("path.m").forEach((p) => p.addEventListener("click", () => this._pick(p.dataset.g)));
     root.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => this._pick(b.dataset.pick)));
+    root.querySelectorAll("[data-period]").forEach((b) => b.addEventListener("click", () => {
+      this._period = b.dataset.period;
+      this._selected = null;
+      this._sig = null;
+      this._update(true);
+    }));
     root.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
       this._mode = b.dataset.mode;
       this._selected = null;
@@ -1953,6 +1987,7 @@ class OpenGymMuscleMapCard extends OpenGymBaseCard {
       .head-icon { cursor: pointer; }
       .modes { display: inline-flex; gap: 2px; padding: 3px; margin: -6px 0 10px; border-radius: 999px; background: var(--hc-track); }
       .modes button { padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--hc-muted); }
+      .modes.periods { margin-left: 6px; }
       .modes button.act { color: var(--hc-text); background: var(--hc-surface); box-shadow: inset 0 0 0 1px var(--hc-line); }
       .legend.zones { justify-content: center; gap: 14px; }
       .legend .z { display: inline-flex; align-items: center; gap: 6px; }

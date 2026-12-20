@@ -107,6 +107,9 @@ async def test_card_defaults_from_profile(hass: HomeAssistant, mock_full_api) ->
     assert set(fatigue["chest"]) == {"fatigue", "status", "ready_in_hours", "recovering_in_hours"}
     strength = _state(hass, "sensor.opengym_muscle_group_summary").attributes["muscle_strength"]
     assert set(strength["chest"]) == {"strength", "level", "weeks_since"}
+    sets = _state(hass, "sensor.opengym_muscle_group_summary").attributes["muscle_sets"]
+    assert set(sets) == {"week", "30d", "90d", "all"}
+    assert set(sets["all"]) == {"sets", "per_week", "total_sets", "workouts", "exercises"}
 
 
 async def test_unchanged_revision_skips_download(hass: HomeAssistant, mock_full_api) -> None:

@@ -11,7 +11,9 @@ from custom_components.opengym_to_ha.fatigue import (
     fatigue_by_group,
     last_trained,
     muscle_fatigue,
+    muscle_sets,
     muscle_strength,
+    set_log,
     status,
     strength_by_group,
     workout_stimuli,
@@ -131,3 +133,41 @@ def test_strength_by_group_takes_best_slug() -> None:
     groups = strength_by_group(slugs)
     assert groups["shoulders"]["strength"] == 1.0
     assert groups["abductors"] == groups["glutes"]
+
+
+def test_set_log_counts_like_opengym() -> None:
+    workout = {"start": T0, "d": "2026-12-16", "entries": [{"id": "b1", "sets": [
+        {"w": 60, "r": 8, "done": True},
+        {"w": 20, "r": 10, "done": True, "warmup": True},  # warmup: not counted
+        {"w": 60, "r": 8, "done": False},  # not done
+        {"sides": {"L": {"done": True}, "R": {"done": False}}},  # one side of two: half
+        {"sec": 30, "side": "L", "done": True},  # timed, one side: half
+    ]}]}
+    log = set_log([workout], {"b1": BENCH})
+    assert log["workouts"] == [{"t": T0, "d": "2026-12-16", "ex": [["b1", 2.0]]}]
+    assert log["weights"]["b1"]["chest"] == 1.0 and log["weights"]["b1"]["triceps"] == 0.4
+
+
+def test_muscle_sets_periods() -> None:
+    from datetime import date
+
+    # Wednesday 2026-12-16 is "today"; T0 is its timestamp for this test.
+    done = [{"w": 60, "r": 8, "done": True}] * 3
+    workouts = [
+        {"start": T0, "d": "2026-12-16", "entries": [{"id": "b1", "sets": done}]},  # this week (Mon 14th)
+        {"start": T0 - 3 * DAY_MS, "d": "2026-12-13", "entries": [{"id": "b1", "sets": done}]},  # Sunday: last week
+        {"start": T0 - 60 * DAY_MS, "d": "2026-10-17", "entries": [{"id": "b1", "sets": done}]},
+    ]
+    log = set_log(workouts, {"b1": BENCH})
+    sets = muscle_sets(log, T0, date(2026, 12, 16), 1, {"b1": "Bench press"})
+    assert sets["week"]["sets"]["chest"] == 3 and sets["week"]["per_week"] is False
+    assert sets["week"]["sets"]["triceps"] == 1.2  # secondary 0.4
+    assert sets["week"]["sets"]["shoulders"] == 1.2  # front delts 0.4 (the most of the three heads)
+    # With Sunday as first day, Sunday the 13th belongs to this week.
+    assert muscle_sets(log, T0, date(2026, 12, 16), 0)["week"]["sets"]["chest"] == 6
+    assert sets["30d"]["sets"]["chest"] == round(6 / (30 / 7), 1)
+    assert sets["90d"]["sets"]["chest"] == round(9 / (90 / 7), 1)
+    assert sets["all"]["sets"]["chest"] == round(9 / (60 / 7), 1)  # weeks since the first workout
+    assert sets["week"]["exercises"]["chest"] == [{"exercise": "Bench press", "sets": 3.0, "role": "primary"}]
+    assert sets["week"]["exercises"]["triceps"][0]["role"] == "secondary"
+    assert sets["all"]["workouts"] == 3
