@@ -31,6 +31,7 @@
   <opengym-muscle-map-card id="mapf"></opengym-muscle-map-card>
   <opengym-muscle-map-card id="fat"></opengym-muscle-map-card>
   <opengym-muscle-map-card id="str"></opengym-muscle-map-card>
+  <opengym-muscle-map-card id="col"></opengym-muscle-map-card>
 </div>
 <script>
   // Minimal ha-icon stub using MDI paths for the demo only.
@@ -139,6 +140,7 @@
     const w7 = a.muscle_load["7d"], w30 = a.muscle_load["30d"];
     a.muscle_sets = { week: per(w7.sets, 0.75, w7.total_sets, 3, false), "30d": per(w30.sets, 7 / 30, w30.total_sets, 15, true),
       "90d": per(w30.sets, 0.21, w30.total_sets * 2.8, 41, true), all: per(w30.sets, 0.18, w30.total_sets * 9, 209, true) };
+    a.muscle_planned = { ...per(w7.sets, 0.9, w7.total_sets, 0, true), sessions: 4 };
   }
   const H = {
     "2026-12-03": ["Upper body", 71.0, 9005.5, 7], "2026-12-02": ["Lower body", 66.4, 15066.0, 6],
@@ -186,7 +188,8 @@
     for (const id of Object.keys(cards)) document.getElementById(id).hass = hass;
   }
   const cards = { rec: {}, vol: {}, prs: {}, act: {}, last: {} };
-  cards.map = {}; cards.mapf = { body: "female", title: "Muscle map (female)" }; cards.fat = { mode: "fatigue", title: "Muscle fatigue" }; cards.str = { mode: "strength", title: "Muscle strength" };
+  cards.map = {}; cards.mapf = { body: "female", title: "Muscle map (female)" }; cards.fat = { mode: "fatigue", title: "Muscle fatigue" }; cards.str = { mode: "strength", title: "Muscle strength", strength_floor_color: "#3b0764", strength_full_color: "#e879f9" };
+  cards.col = { title: "Own colours", period: "planned", sets_low_color: "#1e3a8a", sets_high_color: "#22d3ee", fatigue_ready_color: "#22d3ee", fatigue_recovering_color: "#f59e0b", fatigue_fatigued_color: "#ef4444" };
   for (const [id, cfg] of Object.entries(cards)) { const el = document.getElementById(id); el.setConfig(cfg); el.hass = hass; }
   let mapPeriod = "7d";
   function setPeriod() {

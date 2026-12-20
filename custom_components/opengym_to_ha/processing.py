@@ -36,6 +36,7 @@ from .fatigue import (
     muscle_fatigue,
     muscle_sets,
     muscle_strength,
+    planned_sets,
     set_log,
     strength_by_group,
     workout_stimuli,
@@ -599,6 +600,7 @@ def normalize_state(
         "fatigue_events": workout_stimuli(state.get("workouts") or [], records, weights_in_lb),
         "last_trained": last_trained(state.get("workouts") or [], records),
         "set_log": set_log(state.get("workouts") or [], records),
+        "planned_sets": planned_sets(state, records, names),
         "workouts": workouts,
         "templates": build_templates(library, state.get("customEx") or [], names, timed, used),
         "routines": routines,
@@ -764,6 +766,7 @@ def compute(
     last_trained_ms: Mapping[str, float] | None = None,
     sets_log: Mapping[str, Any] | None = None,
     first_weekday: int = 1,
+    planned: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Compute everything the entities need from the full workout history.
 
@@ -854,6 +857,7 @@ def compute(
                 first_weekday,
                 {ex_id: t.get("title") for ex_id, t in templates.items()},
             ),
+            "muscle_planned": dict(planned or {}),
         },
         "weekly_volume": _weekly_volume(weekly, templates, units, now),
         "weekly_distance": _weekly_distance(weekly, units, now),
