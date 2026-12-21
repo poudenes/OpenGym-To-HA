@@ -156,7 +156,9 @@ highlight_days: 7
 
 ### Activity
 
-<img src="docs/cards/opengym-activity-card.png" width="380" alt="Activity card">
+<img src="docs/cards/opengym-activity-card-months-on-left.png" width="380" alt="Activity card, horizontal heatmap"> <img src="docs/cards/opengym-activity-card-months-on-top.png" width="380" alt="Activity card, vertical heatmap">
+
+*Left `heatmap_layout: horizontal`, right `heatmap_layout: vertical`.*
 
 Day streak, weekly goal ring, stat tiles, a strip of this week and a heatmap coloured by training volume. The week starts on the day you set in openGym, unless you set `first_day`.
 
@@ -189,7 +191,15 @@ show_next: true
 
 ### Muscle map
 
-<img src="docs/cards/opengym-muscle-map-card.png" width="380" alt="Muscle map card">
+<img src="docs/cards/opengym-muscle-map-card-sets-30d.png" width="260" alt="Muscle map card, Sets"> <img src="docs/cards/opengym-muscle-map-card-fatigue.png" width="260" alt="Muscle map card, Fatigue"> <img src="docs/cards/opengym-muscle-map-card-strength.png" width="260" alt="Muscle map card, Strength">
+
+*Sets (30d), Fatigue and Strength.*
+
+<details><summary>Sets per period: Week, 30d, 90d and All</summary>
+
+<img src="docs/cards/opengym-muscle-map-card-sets-week.png" width="190" alt="Sets, week"> <img src="docs/cards/opengym-muscle-map-card-sets-30d.png" width="190" alt="Sets, 30 days"> <img src="docs/cards/opengym-muscle-map-card-sets-90d.png" width="190" alt="Sets, 90 days"> <img src="docs/cards/opengym-muscle-map-card-sets-all.png" width="190" alt="Sets, all">
+
+</details>
 
 A body, front and back, with every muscle coloured by its working sets (this week, or per week over the last 30 or 90 days or all time, as in openGym), by the sets per week your plan programs (**Planned**), by **fatigue** the way openGym's own Stats page computes it (green when ready, yellow while recovering, red when fatigued), or by retained **strength**. Switch between them in the card. Tap a muscle for its sets and exercises, its fatigue and when it will be ready again, or how many weeks ago you trained it. The body follows the body type set in openGym, unless you set `body`.
 
@@ -224,6 +234,8 @@ fatigue_fatigued_color: "#ef4444"
 
 ### Effort
 
+<img src="docs/cards/opengym-effort-card.png" width="380" alt="Effort card">
+
 How close to failure you train, as on openGym's Effort card: the average RPE, the share of sets at RPE 7 or harder, a week-by-week line and where your sets land (RPE 10, 9, 8, 7 and 6 or lower). It uses openGym's own rules: a set counts with its logged RPE or RIR, and when fewer than a quarter of your sets are rated, the effort is estimated from your weights against your best set of the last 90 days. Weeks with fewer than two sets are left out.
 
 ```yaml
@@ -243,6 +255,12 @@ line_color: ""          # week-by-week line; empty = the RPE 10 colour
 ```
 
 ### Exercise progress
+
+<img src="docs/cards/opengym-exercise-progress-card-top-set.png" width="380" alt="Exercise progress, Top set"> <img src="docs/cards/opengym-exercise-progress-card-est-1rm.png" width="380" alt="Exercise progress, Est. 1RM">
+
+<img src="docs/cards/opengym-exercise-progress-card-effort.png" width="380" alt="Exercise progress, Effort"> <img src="docs/cards/opengym-exercise-progress-card-max-reps.png" width="380" alt="Exercise progress, Max reps">
+
+*Top set, Est. 1RM, Effort and Max reps.*
 
 Progress per exercise, as openGym's Exercise progress card. Pick the exercise in the card: your openGym key lifts come first (also as chips), then the heaviest. Switch between **Top set** (a fuller dot means a harder session), **Est. 1RM** (Epley, up to 12 reps), **Effort** (average RPE per workout, from 3 rated workouts) and **Max reps**, over 1M, 3M, 1Y or All. Below the chart are your last sessions with their RPE. Warm-ups and drops are left out, as in openGym.
 
