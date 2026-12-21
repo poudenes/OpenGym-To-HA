@@ -26,6 +26,7 @@
   <opengym-weekly-volume-card id="vol"></opengym-weekly-volume-card>
   <opengym-personal-records-card id="prs"></opengym-personal-records-card>
   <opengym-activity-card id="act"></opengym-activity-card>
+  <opengym-activity-card id="actv"></opengym-activity-card>
   <opengym-last-workout-card id="last"></opengym-last-workout-card>
   <opengym-effort-card id="eff"></opengym-effort-card>
   <opengym-exercise-progress-card id="prog"></opengym-exercise-progress-card>
@@ -234,7 +235,7 @@
     hass = { ...hass, themes: { darkMode: !light } };
     for (const id of Object.keys(cards)) document.getElementById(id).hass = hass;
   }
-  const cards = { rec: {}, vol: {}, prs: {}, act: {}, last: {}, eff: {}, prog: {} };
+  const cards = { rec: {}, vol: {}, prs: {}, act: {}, last: {}, eff: {}, prog: {}, actv: { title: "Activity (vertical)", heatmap_layout: "vertical", weeks: 16 } };
   cards.progc = { title: "Deadlift, Est. 1RM", exercise: "Deadlift (Barbell)", chart: "e1rm", period: "3m", line_color: "#f43f5e" };
   cards.effc = { title: "Effort (own colours)", period: "all", rpe10_color: "#ef4444", rpe9_color: "#f97316", rpe8_color: "#facc15", rpe7_color: "#22d3ee", rpe6_color: "#475569", line_color: "#f97316" };
   cards.map = {}; cards.mapf = { body: "female", title: "Muscle map (female)" }; cards.fat = { mode: "fatigue", title: "Muscle fatigue" }; cards.str = { mode: "strength", title: "Muscle strength", strength_floor_color: "#3b0764", strength_full_color: "#e879f9" };
