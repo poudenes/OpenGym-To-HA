@@ -9,7 +9,7 @@
  *   custom:opengym-muscle-map-card
  * Bundled with the openGym to HA integration: https://github.com/poudenes/OpenGym-To-HA
  */
-const VERSION = "1.7.0";
+const VERSION = "1.7.1";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -940,6 +940,7 @@ class OpenGymActivityCard extends OpenGymBaseCard {
       weekly_goal: 4,
       weeks: 16,
       heatmap_layout: "horizontal",  // horizontal = two weeks per row | vertical = a column per week, 7 days high, months on top
+      vertical_weeks: 14,            // weeks in the vertical layout (14 = about three months, blocks as big as horizontal)
       first_day: "",  // empty = follow the week start set in openGym
       show_header: true,
       show_week: true,
@@ -959,6 +960,7 @@ class OpenGymActivityCard extends OpenGymBaseCard {
           { name: "heatmap_layout", selector: { select: { mode: "dropdown", options: [
             { value: "horizontal", label: "Horizontal (two weeks per row)" }, { value: "vertical", label: "Vertical (a column per week, months on top)" },
           ] } } },
+          { name: "vertical_weeks", selector: { number: { min: 4, max: 53, mode: "box" } } },
           { name: "first_day", selector: { select: { mode: "dropdown", options: [
             { value: "monday", label: "Monday" }, { value: "sunday", label: "Sunday" },
           ] } } },
@@ -978,7 +980,7 @@ class OpenGymActivityCard extends OpenGymBaseCard {
         { name: "accent_color", selector: { text: {} } },
       ],
       computeLabel: (s) => ({
-        title: "Title", weekly_goal: "Weekly goal (0 = off)", weeks: "Weeks in heatmap", heatmap_layout: "Heatmap layout", first_day: "Week starts on (empty = as in openGym)",
+        title: "Title", weekly_goal: "Weekly goal (0 = off)", weeks: "Weeks in the horizontal heatmap", heatmap_layout: "Heatmap layout", vertical_weeks: "Weeks in the vertical heatmap", first_day: "Week starts on (empty = as in openGym)",
         show_header: "Show header", show_week: "Show this week", show_heatmap: "Show heatmap",
         streak_entity: "Current streak", weekly_entity: "Weekly workout count", total_entity: "Workout count",
         today_entity: "Worked out today", history_entity: "Last workout date (history)",
@@ -1108,8 +1110,13 @@ class OpenGymActivityCard extends OpenGymBaseCard {
   _heatmap(dates, summaries, first) {
     // Days flow left to right like the "This week" strip: each row holds two weeks (Mon–Sun, Mon–Sun),
     // oldest at the top, the current week at the bottom right.
-    let weeks = Math.max(4, Math.min(104, Number(this._config.weeks) || 16));
-    if (weeks % 2) weeks++;
+    const vertical = this._config.heatmap_layout === "vertical";
+    // Vertical: about three months, so the blocks are as small as in the horizontal layout and the
+    // heatmap about as high (a month row plus 7 days against 8 rows of two weeks).
+    let weeks = vertical
+      ? Math.max(4, Math.min(53, Number(this._config.vertical_weeks) || 14))
+      : Math.max(4, Math.min(104, Number(this._config.weeks) || 16));
+    if (!vertical && weeks % 2) weeks++;
     const todayKey = dkey(new Date());
     const thisWeek = this._weekStart(new Date());
     const start = addDays(thisWeek, -7 * (weeks - 1));
@@ -1131,14 +1138,16 @@ class OpenGymActivityCard extends OpenGymBaseCard {
     const week = (ws) => `<div class="wk">${Array.from({ length: 7 }, (_, d) => cell(addDays(ws, d))).join("")}</div>`;
     const labels = Array.from({ length: 7 }, (_, d) =>
       `<span>${esc(addDays(thisWeek, d).toLocaleDateString(this._locale, { weekday: "narrow" }))}</span>`).join("");
-    if (this._config.heatmap_layout === "vertical") {
+    if (vertical) {
       // GitHub style: one column per week, seven rows high (first day of the week on top), months above.
       const cols = [];
       let lastMonth = -1;
       for (let w = 0; w < weeks; w++) {
         const ws = addDays(start, w * 7);
         const has1st = Array.from({ length: 7 }, (_, d) => addDays(ws, d)).find((d) => d.getDate() === 1);
-        const m = w === 0 ? ws : has1st;
+        // The first column names its month only when the next one does not start a new month (no crowding).
+        const nextHas1st = Array.from({ length: 7 }, (_, d) => addDays(ws, 7 + d)).some((d) => d.getDate() === 1);
+        const m = has1st || (w === 0 && !nextHas1st ? ws : null);
         let month = "";
         if (m && m.getMonth() !== lastMonth) { month = m.toLocaleDateString(this._locale, { month: "short" }).replace(".", ""); lastMonth = m.getMonth(); }
         cols.push(`<span class="vm">${esc(month)}</span>${Array.from({ length: 7 }, (_, d) => cell(addDays(ws, d))).join("")}`);
@@ -1234,11 +1243,12 @@ class OpenGymActivityCard extends OpenGymBaseCard {
       .c.l2 { background: color-mix(in srgb, var(--hc-accent) 55%, transparent); }
       .c.l3 { background: color-mix(in srgb, var(--hc-accent) 78%, transparent); }
       .c.l4 { background: var(--hc-accent); box-shadow: 0 0 8px color-mix(in srgb, var(--hc-accent) 50%, transparent); }
-      .vheat { display: grid; gap: 3px; }
-      .vcol { display: grid; grid-template-rows: 14px repeat(7, auto); gap: 3px; min-width: 0; }
+      .vheat { display: grid; column-gap: 4px; }
+      .vheat > .vcol:first-child { width: 32px; }
+      .vcol { display: grid; grid-template-rows: 14px repeat(7, auto); gap: 4px; min-width: 0; }
       .vm { font-size: 10px; color: var(--hc-muted); text-transform: capitalize; white-space: nowrap; overflow: visible; line-height: 14px; }
       .vd { font-size: 9px; color: var(--hc-muted); text-transform: capitalize; padding-right: 4px; display: flex; align-items: center; }
-      .vheat .c { border-radius: 3px; }
+      .vheat .c { border-radius: 4px; }
       .heat-legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 8px; font-size: 10px; color: var(--hc-muted); }
       .heat-legend .c { width: 10px; }
       .heat-legend span { margin: 0 2px; }

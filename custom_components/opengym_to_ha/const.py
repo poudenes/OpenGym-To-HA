@@ -6,7 +6,7 @@ from typing import Final
 
 DOMAIN: Final = "opengym_to_ha"
 NAME: Final = "openGym"
-VERSION: Final = "1.7.0"
+VERSION: Final = "1.7.1"
 
 API_TIMEOUT: Final = 30  # seconds
 LIBRARY_TIMEOUT: Final = 60  # the exercise bundle is about 1.2 MB

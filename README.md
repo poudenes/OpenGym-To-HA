@@ -163,8 +163,9 @@ Day streak, weekly goal ring, stat tiles, a strip of this week and a heatmap col
 ```yaml
 type: custom:opengym-activity-card
 weekly_goal: 4          # 0 = hide the goal ring
-weeks: 16               # heatmap length, 4–104
+weeks: 16               # horizontal heatmap length, 4–104
 heatmap_layout: horizontal  # horizontal = two weeks per row | vertical = a column per week, 7 days high, months on top
+vertical_weeks: 14      # vertical heatmap length, 4–53 (14 = about three months)
 first_day: ""           # empty = as in openGym; or monday | sunday
 show_week: true
 show_heatmap: true
@@ -270,6 +271,7 @@ rpe_color: ""           # the RPE dot in the session list; empty = openGym's gol
 
 ## Changelog
 
+- **1.7.1**: Activity card: the vertical heatmap shows about three months (`vertical_weeks`, 14 by default), with blocks as small as the horizontal layout and about as high.
 - **1.7.0**: Activity card: `heatmap_layout: vertical` draws the heatmap with a column per week, seven days high and the months on top.
 - **1.6.1**: Exercise progress card: on All, your very first session sits under the recent ones, behind a divider (`show_start`).
 - **1.6.0**: Exercise progress card, as in openGym: an exercise picker with your key lifts first, Top set / Est. 1RM / Effort / Max reps over 1M, 3M, 1Y or All, and the last sessions with RPE. Exercise sensors get `progress` and `key_lift` attributes.
