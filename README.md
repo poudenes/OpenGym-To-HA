@@ -117,9 +117,20 @@ A readiness ring that shows how many muscle groups are ready to train, a **Train
 type: custom:opengym-muscle-recovery-card
 entity: sensor.opengym_muscle_group_summary
 layout: list            # list | grid
+mode: days              # days | fatigue
 show_summary: true
 show_suggestions: true
 hide_muscles: [forearms]
+```
+
+With `mode: fatigue` the card uses openGym's fatigue, the same as the muscle map's Fatigue mode. Muscles that are ready to train come first. The ones still recovering follow below, sorted by how long they still need (hours, or days past one day). The colours run smoothly from ready through recovering to fatigued, and you can set your own:
+
+```yaml
+type: custom:opengym-muscle-recovery-card
+mode: fatigue
+fatigue_ready_color: "#22c55e"       # green
+fatigue_recovering_color: "#f97316"  # orange
+fatigue_fatigued_color: "#ef4444"    # red
 ```
 
 ### Weekly volume
@@ -289,6 +300,7 @@ rpe_color: ""           # the RPE dot in the session list; empty = openGym's gol
 
 ## Changelog
 
+- **1.8.0**: Muscle recovery card: `mode: fatigue` shows openGym's fatigue (as the muscle map) with the time each muscle still needs, ready ones first, in colours that blend from `fatigue_ready_color` through `fatigue_recovering_color` to `fatigue_fatigued_color`.
 - **1.7.1**: Activity card: the vertical heatmap shows about three months (`vertical_weeks`, 14 by default), with blocks as small as the horizontal layout and about as high.
 - **1.7.0**: Activity card: `heatmap_layout: vertical` draws the heatmap with a column per week, seven days high and the months on top.
 - **1.6.1**: Exercise progress card: on All, your very first session sits under the recent ones, behind a divider (`show_start`).

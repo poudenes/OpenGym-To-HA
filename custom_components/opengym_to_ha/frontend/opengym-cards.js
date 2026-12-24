@@ -9,7 +9,7 @@
  *   custom:opengym-muscle-map-card
  * Bundled with the openGym to HA integration: https://github.com/poudenes/OpenGym-To-HA
  */
-const VERSION = "1.7.1";
+const VERSION = "1.8.0";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -254,10 +254,13 @@ class OpenGymMuscleRecoveryCard extends OpenGymBaseCard {
       entity: "sensor.opengym_muscle_group_summary",
       title: "Muscle recovery",
       layout: "list",
+      mode: "days",           // days = days since trained (Hevy style) | fatigue = openGym's fatigue, as the muscle map
       show_header: true,
       show_summary: true,
       show_suggestions: true,
       hide_muscles: [],
+      // Fatigue mode: own colours, blended from ready through recovering to fatigued. Empty = the card's colours.
+      fatigue_ready_color: "", fatigue_recovering_color: "", fatigue_fatigued_color: "",
     };
   }
 
@@ -272,15 +275,27 @@ class OpenGymMuscleRecoveryCard extends OpenGymBaseCard {
           { value: "list", label: "List with bars" },
           { value: "grid", label: "Tile grid" },
         ] } } },
+        { name: "mode", selector: { select: { mode: "dropdown", options: [
+          { value: "days", label: "Days since trained" },
+          { value: "fatigue", label: "Fatigue (as the muscle map)" },
+        ] } } },
         { type: "grid", name: "", schema: [
           { name: "show_header", selector: { boolean: {} } },
           { name: "show_summary", selector: { boolean: {} } },
           { name: "show_suggestions", selector: { boolean: {} } },
         ] },
+        { type: "expandable", name: "", title: "Fatigue colours", schema: [
+          { type: "grid", name: "", schema: [
+            { name: "fatigue_ready_color", selector: { text: {} } },
+            { name: "fatigue_recovering_color", selector: { text: {} } },
+            { name: "fatigue_fatigued_color", selector: { text: {} } },
+          ] },
+        ] },
         { name: "accent_color", selector: { text: {} } },
       ],
       computeLabel: (s) => ({
-        entity: "Muscle group summary sensor", title: "Title", layout: "Layout",
+        entity: "Muscle group summary sensor", title: "Title", layout: "Layout", mode: "Show",
+        fatigue_ready_color: "Ready", fatigue_recovering_color: "Recovering", fatigue_fatigued_color: "Fatigued",
         show_header: "Show header", show_summary: "Show summary ring", show_suggestions: "Show 'train next'",
         accent_color: "Accent colour (CSS, optional, e.g. #4ECDC4 for the Hevy teal)",
       })[s.name],
@@ -289,7 +304,8 @@ class OpenGymMuscleRecoveryCard extends OpenGymBaseCard {
 
   _signature() {
     const s = this._hass.states[this._config.entity];
-    return s ? s.last_updated + s.last_changed + JSON.stringify(s.attributes.days_since_last) : "missing";
+    return s ? s.last_updated + s.last_changed + JSON.stringify(s.attributes.days_since_last)
+      + (this._config.mode === "fatigue" ? JSON.stringify(s.attributes.muscle_fatigue || null) : "") : "missing";
   }
 
   _data() {
@@ -310,8 +326,117 @@ class OpenGymMuscleRecoveryCard extends OpenGymBaseCard {
     return { st, a, muscles };
   }
 
+  /** openGym's fatigue (0..1) as one colour: ready up to 0.25, blending to recovering at 0.5 and to fatigued at 0.8. */
+  _fatigueColor(f) {
+    const c = this._config;
+    const g = c.fatigue_ready_color || "var(--hc-ready)";
+    const o = c.fatigue_recovering_color || "var(--hc-recovering)";
+    const r = c.fatigue_fatigued_color || "var(--hc-soon)";
+    const mix = (a, b, t) => (t <= 0 ? a : t >= 1 ? b : `color-mix(in oklch, ${b} ${Math.round(t * 100)}%, ${a})`);
+    if (f <= 0.25) return g;
+    if (f <= 0.5) return mix(g, o, (f - 0.25) / 0.25);
+    return mix(o, r, (f - 0.5) / 0.3);
+  }
+
+  _timeLeft(h) {
+    if (h == null || h <= 0) return "Ready";
+    if (h < 1) return "< 1 h";
+    if (h < 24) return `${Math.round(h)} h`;
+    const d = h / 24;
+    return `${this._num(d, d < 10 ? 1 : 0)} days`;
+  }
+
+  _fatigueData() {
+    const st = this._hass.states[this._config.entity];
+    if (!st) return null;
+    const a = st.attributes;
+    const hide = new Set((this._config.hide_muscles || []).map((m) => String(m).toLowerCase()));
+    const fat = a.muscle_fatigue || {};
+    const names = new Set([...Object.keys(a.days_since_last || {}), ...Object.keys(fat)]);
+    const muscles = [...names].filter((m) => !hide.has(m)).map((m) => {
+      const info = fat[m] || {};
+      const f = Math.max(0, Math.min(1, Number(info.fatigue) || 0));
+      const hours = info.status === "ready" || f < 0.25 ? 0 : Number(info.ready_in_hours) || 0;
+      return { name: m, f, hours, ready: hours <= 0, color: this._fatigueColor(f), status: info.status || "ready" };
+    }).sort((x, y) => x.hours - y.hours || x.f - y.f || x.name.localeCompare(y.name));
+    return { a, muscles };
+  }
+
+  _fatigueBody(subtitle) {
+    const c = this._config;
+    const d = this._fatigueData();
+    if (!d) return this._header("mdi:arm-flex", c.title) + this._missing(c.entity);
+    const { a, muscles } = d;
+    if (!a.muscle_fatigue) return this._header("mdi:arm-flex", c.title, subtitle) + `<div class="empty"><ha-icon icon="mdi:update"></ha-icon>Update the openGym to HA integration to show fatigue</div>`;
+    const ready = muscles.filter((m) => m.ready);
+    const busy = muscles.filter((m) => !m.ready);
+    const total = muscles.length || 1;
+    let ring = "", next = "";
+    if (c.show_summary !== false) {
+      const r = 42, circ = 2 * Math.PI * r;
+      let offset = 0;
+      const segs = muscles.map((m) => {
+        const len = circ / total, gap = total > 1 ? Math.min(2, len * 0.3) : 0;
+        const seg = `<circle class="seg" cx="50" cy="50" r="${r}" fill="none" stroke="${m.color}" stroke-width="9"
+          stroke-dasharray="${Math.max(0.1, len - gap)} ${circ}" stroke-dashoffset="${-offset}" transform="rotate(-90 50 50)"/>`;
+        offset += len;
+        return seg;
+      }).join("");
+      ring = `
+        <div class="ring clickable" tabindex="0" title="Muscle group summary">
+          <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--hc-track)" stroke-width="9"/>${segs}</svg>
+          <div class="ring-c">
+            <div class="ring-v"><span data-count="${ready.length}" data-locale="${esc(this._locale || "")}">0</span><span class="of">/${muscles.length}</span></div>
+            <div class="ring-l">ready</div>
+          </div>
+        </div>`;
+    }
+    if (c.show_suggestions !== false && busy.length) {
+      next = `
+        <div class="next">
+          <div class="eyebrow">Ready next</div>
+          <div class="chips">${busy.slice(0, 6).map((m, i) => `
+            <span class="chip rise" style="--c:${m.color};--i:${i}">${esc(titleCase(m.name))}<span class="chip-d">${this._timeLeft(m.hours)}</span></span>`).join("")}
+          </div>
+        </div>`;
+    }
+    const summary = ring || next ? `<div class="summary">${ring}${next}</div>` : "";
+    let i = 0;
+    const row = (m) => `
+      <div class="row rise" style="--c:${m.color};--i:${i++}">
+        <div class="name">${esc(titleCase(m.name))}</div>
+        <div class="track"><div class="fill" style="width:${Math.max(4, Math.round((1 - m.f) * 100))}%"></div></div>
+        <div class="when">${this._timeLeft(m.hours)}</div>
+      </div>`;
+    const sect = (label, items, color) => items.length ? `
+      <div class="section" style="--c:${color}"><span class="dot"></span><span class="label">${label}</span><span class="count">${items.length}</span><span class="rule"></span></div>
+      ${items.map(row).join("")}` : "";
+    const tiles = () => {
+      const r = 15, circ = 2 * Math.PI * r;
+      return `<div class="tiles">${muscles.map((m, k) => `
+        <div class="tile rise" style="--c:${m.color};--ct:${m.color};--i:${k}">
+          <svg viewBox="0 0 40 40" aria-hidden="true">
+            <circle cx="20" cy="20" r="${r}" fill="none" stroke="var(--hc-track)" stroke-width="4"/>
+            <circle cx="20" cy="20" r="${r}" fill="none" stroke="${m.color}" stroke-width="4" stroke-linecap="round"
+              stroke-dasharray="${Math.max(0.04, 1 - m.f) * circ} ${circ}" transform="rotate(-90 20 20)"/>
+            <text x="20" y="24" text-anchor="middle">${Math.round(m.f * 100)}%</text>
+          </svg>
+          <div class="tile-t"><div class="tile-n">${esc(titleCase(m.name))}</div><div class="tile-s">${this._timeLeft(m.hours)}</div></div>
+        </div>`).join("")}</div>`;
+    };
+    const body = c.layout === "grid" ? tiles()
+      : sect("Ready to train", ready, this._fatigueColor(0)) + sect("Still recovering", busy, this._fatigueColor(0.5));
+    return `${this._header("mdi:arm-flex", c.title, subtitle, `${ready.length} ready`)}${summary}${body}`;
+  }
+
   _body() {
     const c = this._config;
+    if (c.mode === "fatigue") {
+      const a = this._hass.states[c.entity]?.attributes || {};
+      const lastDays = daysAgo(a.last_workout_date);
+      const lastGroups = (a.last_workout_primary_groups || []).map(titleCase).join(", ");
+      return this._fatigueBody(a.last_workout_date ? `Fatigue now · last session ${esc(relDay(lastDays).toLowerCase())}${lastGroups ? ` · ${esc(lastGroups)}` : ""}` : "Fatigue now");
+    }
     const d = this._data();
     if (!d) return this._header("mdi:arm-flex", c.title) + this._missing(c.entity);
     const { a, muscles } = d;
